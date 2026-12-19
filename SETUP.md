@@ -35,6 +35,25 @@ copies them into `runs/`. `habits2` and `you` must be there: training uses them 
 To bring a bot back to another machine: `py -3.13 tools/share_bots.py export <folder>`, commit `shared/`, pull there, import.
 A bot trained on two machines becomes two bots: train different characters on each and pick the better one.
 
-## 5. Train
+## 5. Two PCs, one bot (the whole roster)
+The PC that trains (the desktop) learns; the other PC (the laptop) only plays fights for it, so one bot learns from both.
+1. Desktop: Melty Bot, Train page, **Other PCs: Let other PCs help**. It shows the command for the laptop, with this PC's
+   address and key (the key is in `runs\helper-key.txt`). Start a training: the next one that starts lets helpers in.
+   Windows may ask once whether Python may use the network: allow it on **private** networks.
+2. Laptop, in its clone of this folder, with its own bot copy of the game (steps 1-2; no graphics card needed for this):
+   ```powershell
+   py -3.13 tools/helper.py --trainer 192.168.0.93 --key <the key> --copies 4 --hours 2
+   ```
+   Every 2 hours it asks the desktop for the pairings with the fewest decisions trained (all 45 pairings of the
+   9 characters, mirrors too) that nobody plays yet, opens them muted (this takes the laptop's screen ~2 minutes a copy),
+   plays them for the desktop, then switches. The address and key are remembered; next time `py -3.13 tools/helper.py`.
+   Stop: Ctrl+C, or create `runs\helper-stop`. The training goes on without it.
+3. Both PCs need the same code: `git pull` on both. A helper with other code is refused and says so.
+4. The desktop can rotate too: run the same command on it with `--trainer 127.0.0.1` (it takes this screen every
+   rotation; `--idle 180` waits until you have been away for 3 minutes).
+Decisions trained per pairing: `runs\<training>\schedule.json`. A round of learning has the same size as without helpers:
+they make rounds come sooner, they do not change how the bot learns.
+
+## 6. Train
 Open **Melty Bot.bat**, Train page: pick matchups, start from a bot, Add to the queue. Opening the game copies takes the
 screen for about 2 minutes each; copies are muted. See HANDOFF.md for how everything works.

@@ -147,6 +147,8 @@ dialog{background:var(--card);color:var(--ink);border:1px solid #3a3a3a;border-r
   <details><summary>What the queue said</summary><div class="log" id="q-log"></div></details></div>
  <div class="card"><div class="row spread"><div><h3>Scoring</h3><p class="soft small">How training rewards and punishes what a bot does, and how it practises. Changes count from the next training that starts, and from the next stretch of the checkpoint loop. A training that is running keeps the weights it began with. Unticked is off.</p></div>
   <div class="row"><button class="link" id="s-reset">Back to the defaults</button><button class="b main" id="s-save">Save</button></div></div><div class="weights" id="s-list"></div></div>
+ <div class="card"><div class="row spread"><div><h3>Other PCs</h3><p class="soft small">Another PC on your home network can play fights for the training that runs here: one bot learns from both. It opens the matchups with the fewest decisions trained, and switches every few hours. Counts from the next training that starts.</p></div>
+  <div class="row"><button class="b main" id="h-toggle">Let other PCs help</button></div></div><div class="small" id="h-info"></div></div>
  <div class="card"><div class="row spread"><div><h3>Training copies of the game</h3><p class="soft small" id="c-list"></p></div><button class="b danger" id="c-close">Close them</button></div></div>
 </section>
 
@@ -270,7 +272,7 @@ $("#t-go").onclick=e=>act({do:"queue-add",pairs:pairs(),minutes:$("#t-minutes").
 $("#q-clear").onclick=e=>act({do:"queue-clear"},e.target);
 $("#c-close").onclick=e=>confirm("Close all training copies of the game? The next training opens its matchups again.")&&act({do:"close-copies"},e.target);
 let queueSeen="";
-function drawTrain(){if(S.scoring)drawScoring();const fine=S.bots.filter(b=>b.fits&&!b.you);options($("#t-start"),fine,firstFill&&S.settings.train?S.settings.train.start:"",["A new bot, from nothing",""]);
+function drawTrain(){if(S.scoring)drawScoring();if(S.helpers)drawHelpers();const fine=S.bots.filter(b=>b.fits&&!b.you);options($("#t-start"),fine,firstFill&&S.settings.train?S.settings.train.start:"",["A new bot, from nothing",""]);
  if(firstFill){const t=S.settings.train||{};for(const [one,two] of (t.pairs||S.copies.map(c=>{const k=Object.fromEntries(S.matchups.map(([a,b])=>[b,a]));return[k[c.pair[0]],k[c.pair[1]]]})))pairRow(one,two);if(!pairs().length)pairRow();
   if(t.minutes)$("#t-minutes").value=t.minutes;if(t.memory!=null)$("#t-memory").checked=t.memory;if(t.rivals!=null)$("#t-rivals").checked=t.rivals;if(t.give!=null)$("#t-give").checked=t.give;for(const k of ["gpu","reads","shots"])if(t[k]!=null)$("#t-"+k).checked=t[k];trainOptions()}
  pairsChanged();untilText();
@@ -288,6 +290,11 @@ function drawTrain(){if(S.scoring)drawScoring();const fine=S.bots.filter(b=>b.fi
 /* --- bots --- */
 let botsSeen="",editing=null,weightsSeen="";
 $("#sort-bots").value=SORT;$("#sort-bots").onchange=e=>{SORT=e.target.value;localStorage.setItem("sortBots",SORT);botsSeen="";draw()};
+function drawHelpers(){const h=S.helpers,box=$("#h-info");$("#h-toggle").textContent=h.on?"Stop letting them help":"Let other PCs help";
+ const lines=h.on?["On the other PC, in the bot's folder:","py -3.13 tools/helper.py --trainer "+(h.addresses[0]||"<this PC's address>")+" --key "+h.key,
+  (h.addresses.length>1?"This PC's addresses: "+h.addresses.join(" or ")+". ":"")+(h.joined.length?"Helping now: "+h.joined.join(", "):"No helper is connected.")]:["Off."];
+ const key=lines.join("|");if(box.dataset.key===key)return;box.dataset.key=key;box.replaceChildren(...lines.map((t,i)=>{const d=document.createElement(i==1?"code":"div");d.textContent=t;d.style.display="block";return d}))}
+$("#h-toggle").onclick=e=>act({do:"helpers",on:!S.helpers.on},e.target);
 function drawScoring(){const key=JSON.stringify(S.scoring);if(key===weightsSeen||document.activeElement?.closest?.("#s-list"))return;weightsSeen=key;
  const box=$("#s-list"),parts=[];let group="";
  for(const w of S.scoring){if(w.group!==group){group=w.group;parts.push(make("h4","",group))}

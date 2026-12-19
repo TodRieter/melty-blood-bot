@@ -105,3 +105,14 @@ def apply(file=None):
         setattr(place, attribute, weight)
         used[name] = weight
     return used
+
+
+def put(used):
+    """The weights another PC's trainer used ({name: weight}, as apply() returned them there), into the modules here."""
+    for name, weight in used.items():
+        if name not in NAMES:
+            continue
+        _, _, _, module, attribute, *_ = WEIGHTS[NAMES.index(name)]
+        target, _, owner = module.rpartition(".") if module.endswith(".Zoner") else (module, None, None)
+        place = importlib.import_module(target)
+        setattr(getattr(place, owner) if owner else place, attribute, weight)

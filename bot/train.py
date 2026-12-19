@@ -17,13 +17,14 @@ import multiprocessing.connection
 import os
 import pathlib
 import signal
+import threading
 import time
 import traceback
 
 import numpy as np
 import torch
 
-from . import fight, meter_score, scoring, progress as judge, pulse, read_score, reads, styles
+from . import fight, helpers, meter_score, scoring, progress as judge, pulse, read_score, reads, styles
 from .model import MEMORY, Fast, Policy, more_buttons, widen, with_danger, with_memory
 
 COPIES_FILE = pathlib.Path(os.environ.get("MB_GAME", r"E:\MeltyBlood-Bot")) / "copies.txt"     # MB_GAME: the bot copy of the game
@@ -677,10 +678,13 @@ def lineage(folder):
     return int(chain.get("base", 0)) if chain.get("folder") == folder.name else 0
 
 
-def work(pipe, pid, seed, options, number=0, run=None):
+def work(pipe, pid, seed, options, number=0, run=None, weights=None):
     """One process per copy of the game. Does what the trainer asks until told to close."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    scoring.apply()                 # a fresh process: the window's weights again
+    if weights is None:
+        scoring.apply()             # a fresh process: the window's weights again
+    else:
+        scoring.put(weights)        # a helper on another PC: the trainer's weights
     game = None
     try:
         game = fight.Fight(seed=seed, pid=pid, **options)
@@ -788,15 +792,97 @@ class Crew:
             theirs.close()
             self.pipes.append(ours)
             self.workers.append(worker)
-        self.matchups = self.answers(self.pipes)
+        self.local, self.dead, self.ready, self.lock = len(self.pipes), set(), [], threading.Lock()
+        self.options, self.seed, self.schedule = options, seed, None
+        self.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None}
+        self.matchups = self.answers(self.pipes)            # the trainer's own copies (tests and checkpoints use these)
+        self.names, self.pairs = list(self.matchups), helpers.local_pairs(pids)
+        self.got_names = list(self.names)
+
+    # ---- helpers on other PCs (bot/helpers.py): they join between collects and may leave at any time
+    def remote(self, pipe):
+        return pipe not in self.pipes[:self.local]
+
+    def remember(self, message):
+        kind = message[0]
+        if kind == "pool":
+            if message[1] is not None:
+                del self.kinds["pool"][message[1]]
+            self.kinds["pool"].append(message[2])
+        elif kind == "anchor":
+            self.kinds["anchor"].append(message[1])
+        elif kind == "rival":
+            self.kinds["rival"][message[1]] = message
+        elif kind == "stage":
+            self.kinds["stage"] = message
+
+    def replay(self):
+        out = [("pool", None, state) for state in self.kinds["pool"]] + [("anchor", state) for state in self.kinds["anchor"]]
+        out += list(self.kinds["rival"].values()) + ([self.kinds["stage"]] if self.kinds["stage"] else [])
+        return out
+
+    def welcome(self, connection, name, pair):
+        """From the door's thread: catch the newcomer up, then it waits for the next collect."""
+        with self.lock:
+            for message in self.replay():
+                connection.send(message)
+                if connection.recv()[0] != "ok":
+                    raise RuntimeError("the helper failed to catch up")
+            self.ready.append((connection, name, pair))
+
+    def admit(self):
+        with self.lock:
+            for connection, name, pair in self.ready:
+                self.pipes.append(connection)
+                self.names.append(name)
+                self.pairs.append(pair)
+            self.ready = []
+
+    def prune(self):
+        if not self.dead:
+            return
+        keep = [at for at, pipe in enumerate(self.pipes) if pipe not in self.dead]
+        for pipe in self.dead:
+            try:
+                pipe.close()
+            except OSError:
+                pass
+        self.pipes, self.names, self.pairs = ([row[at] for at in keep] for row in (self.pipes, self.names, self.pairs))
+        self.dead = set()
+
+    def playing(self):
+        return list(self.pairs) + [pair for *_, pair in list(self.ready)]
+
+    def tell(self, pipes, message):
+        """Sends to each; a helper that is gone is let go. True if every one got it."""
+        sent = True
+        for pipe in pipes:
+            try:
+                pipe.send(message)
+            except OSError:
+                if not self.remote(pipe):
+                    raise
+                self.dead.add(pipe)
+                sent = False
+        return sent
 
     def answers(self, pipes):
         out = []
         for pipe in pipes:
+            if pipe in self.dead:
+                out.append(None)
+                continue
             try:
                 status, answer = pipe.recv()
-            except EOFError:
-                raise RuntimeError("a worker died") from None
+            except (EOFError, OSError):
+                status, answer = "gone", None
+            if status != "ok" and getattr(self, "local", None) is not None and self.remote(pipe):
+                print(f"a helper left ({status})" + (f"\n{answer}" if status == "error" else ""), flush=True)
+                self.dead.add(pipe)
+                out.append(None)
+                continue
+            if status == "gone":
+                raise RuntimeError("a worker died")
             if status != "ok":
                 raise RuntimeError("a worker failed\n" + answer)
             out.append(answer)
@@ -809,34 +895,53 @@ class Crew:
         in pieces: every copy starts on one, and one that is done takes the next while the total is not reached."""
         self.message = message
         if message[0] == "collect":
+            self.prune()
+            self.admit()
             self.piece = max(message[2] // PIECES, 1)
             message = (message[0], message[1], self.piece, *message[3:])
-        for pipe in self.pipes:
-            pipe.send(message)
+        self.tell(self.pipes, message)
         self.waiting = True
 
     def gather(self):
         message = getattr(self, "message", ("",))
         if message[0] != "collect":
             return self.answers(self.pipes)
-        total, piece = message[2] * len(self.pipes), self.piece
-        coming, got, done = piece * len(self.pipes), [[] for _ in self.pipes], 0
-        busy = set(range(len(self.pipes)))
+        # The same total as with the trainer's copies alone: helpers fill a round sooner, the learning is unchanged.
+        total, piece = message[2] * self.local, self.piece
+        busy = {at for at, pipe in enumerate(self.pipes) if pipe not in self.dead}
+        coming, got, done, idle = piece * len(busy), [[] for _ in self.pipes], 0, []
+        again = (message[0], message[1], piece, *message[3:])
         while busy:
             for pipe in multiprocessing.connection.wait([self.pipes[i] for i in busy]):
                 at = self.pipes.index(pipe)
                 answer, = self.answers([pipe])
+                coming -= piece
+                if answer is None:      # a helper left: its piece is lost, copies that are done make up for it
+                    busy.discard(at)
+                    while done + coming < total and idle:
+                        other = idle.pop(0)
+                        if self.tell([self.pipes[other]], again):
+                            coming += piece
+                            busy.add(other)
+                    continue
                 got[at].append(answer)
                 data = answer[0]
-                done += int(data["mask"].sum()) if "mask" in data else len(data["adv"])
-                coming -= piece
-                if done + coming < total:
-                    pipe.send((message[0], message[1], piece, *message[3:]))
+                decisions = int(data["mask"].sum()) if "mask" in data else len(data["adv"])
+                done += decisions
+                if self.schedule:
+                    self.schedule.add(self.pairs[at], decisions)
+                if done + coming < total and self.tell([pipe], again):
                     coming += piece
                 else:
                     busy.discard(at)
-        return [({key: np.concatenate([part[0][key] for part in parts]) for key in parts[0][0]},
-                 [row for part in parts for row in part[1]]) for parts in got]
+                    idle.append(at)
+        if self.schedule:
+            self.schedule.save()
+        kept = [at for at in range(len(self.pipes)) if got[at]]
+        self.got_names = [self.names[at] for at in kept]
+        self.prune()
+        return [({key: np.concatenate([part[0][key] for part in got[at]]) for key in got[at][0][0]},
+                 [row for part in got[at] for row in part[1]]) for at in kept]
 
     def receive(self):
         if self.waiting:
@@ -844,31 +949,42 @@ class Crew:
         out, self.kept = self.kept, None
         return out
 
-    def ask(self, *message):
-        """The same request to every worker."""
+    def ask(self, *message, pipes=None):
+        """The same request to every worker (or to these pipes)."""
         if self.waiting:                # answers come in order: first those of the collect that was sent
             self.kept, self.waiting = self.gather(), False
-        for pipe in self.pipes:
-            pipe.send(message)
-        return self.answers(self.pipes)
+        with self.lock:
+            if pipes is None and message[0] in self.kinds:
+                self.remember(message)  # for helpers that join later
+                for entry in list(self.ready):
+                    try:
+                        entry[0].send(message)
+                        entry[0].recv()
+                    except (EOFError, OSError):
+                        self.ready.remove(entry)
+            targets = list(self.pipes if pipes is None else pipes)
+            self.tell(targets, message)
+            out = self.answers(targets)
+        self.prune()
+        return out
 
     def evaluate(self, state, opponents, fights):
         """Every copy plays its share against every opponent. Opponents are {name: network state, or None for a script}.
 
         Returns {matchup: {opponent: results}}. Copies with the same matchup are added up.
         """
-        each = -(-fights // len(self.pipes))
+        each = -(-fights // self.local)
         each += each % 2            # as many on each side
         tables = {}
-        for matchup, answer in zip(self.matchups, self.ask("evaluate", state, opponents, each)):
+        for matchup, answer in zip(self.matchups, self.ask("evaluate", state, opponents, each, pipes=self.pipes[:self.local])):
             table = tables.setdefault(matchup, {})
             for name, row in answer.items():
                 table[name] = together([table[name], row]) if name in table else row
         return tables
 
     def adaptation(self, state, opponents):
-        each = -(-opponents // len(self.pipes))
-        answers = self.ask("adaptation", state, each)
+        each = -(-opponents // self.local)
+        answers = self.ask("adaptation", state, each, pipes=self.pipes[:self.local])
         return {way: [row for answer in answers for row in answer[way]] for way in ("kept", "wiped")}
 
     def close(self):
@@ -877,7 +993,7 @@ class Crew:
                 self.receive()
             except (RuntimeError, OSError):
                 pass
-        for pipe in self.pipes:
+        for pipe in self.pipes + [entry[0] for entry in self.ready]:
             try:
                 pipe.send(("close",))
             except OSError:
@@ -922,6 +1038,7 @@ def main():
     parser.add_argument("--minutes", type=float, default=60)
     parser.add_argument("--decisions", type=int, default=0, help="also stop once the run has learned from this many in all")
     parser.add_argument("--device", default="cpu", help="where it learns: cpu, or cuda for the graphics card (AMD's torch for ROCm too)")
+    parser.add_argument("--helpers", action="store_true", help="let other PCs help (tools/helper.py); also with runs/helpers-on")
     parser.add_argument("--overlap", action="store_true",
                         help="the copies play the next batch while the trainer learns from the last (one update behind)")
     parser.add_argument("--entropy", type=float, default=ENTROPY, help="temperature: how much trying other moves is worth")
@@ -965,6 +1082,8 @@ def main():
     (args.folder / "stop").unlink(missing_ok=True)
     # The weights set in the Melty Bot window (bot/scoring.py); the game processes apply them too.
     (args.folder / "scoring-used.json").write_text(json.dumps(scoring.apply(), indent=1))
+    if helpers.SWITCH.exists():
+        args.helpers = True
     if (args.folder / "overlap").exists():
         args.overlap = True         # the user, 2026-12-18 22:40: the copies keep playing while it learns (twin_chain adds no flag)
 
@@ -1020,6 +1139,12 @@ def main():
     crew = Crew([int(p) for p in args.pids.split(",")][:args.games] if args.pids else copies(args.games), int(rng.integers(2 ** 31)), listed=policy.reads_list,
                 run=args.folder, meter_chance=METER_CHANCE if args.practice else 0.0, **options)
     diary = pulse.Diary(args.folder, crew.matchups)
+    crew.schedule, door = helpers.Schedule(args.folder), None
+    if args.helpers:
+        door = helpers.Door(crew, crew.schedule, {
+            "seed": crew.seed, "options": crew.options, "weights": json.loads((args.folder / "scoring-used.json").read_text()),
+            "env": {name: os.environ[name] for name in helpers.ENV if name in os.environ}})
+        print(f"Helpers can join on port {helpers.PORT} at {', '.join(helpers.addresses()) or 'this PC'}", flush=True)
     for state in pool:
         crew.ask("pool", None, plain(state))
     if args.start or plain_start.exists():
@@ -1114,7 +1239,9 @@ def main():
                     and not (args.decisions and ahead <= 0)):
                 collect()               # with the weights before this update
             diary.say("learning", games=crew.matchups)
-            diary.write(already + time.time() - began, [part[1] for part in parts], crew.matchups)
+            diary.write(already + time.time() - began, [part[1] for part in parts], crew.got_names)
+            if door:
+                (args.folder / "helpers.json").write_text(json.dumps(crew.names[crew.local:]))
             warm = options["ahead"] and progress["updates"] < WARM_UP
             stats = warm_up(policy, data) if warm else update(policy, optimizer, data, args.entropy)
             if scaling and progress["updates"] < NORMALIZE_UPDATES:

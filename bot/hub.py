@@ -18,7 +18,7 @@ import threading
 import time
 import urllib.parse
 
-from . import play, profiles, runner, scoring, trainer
+from . import helpers, play, profiles, runner, scoring, trainer
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNS = ROOT / "runs"
@@ -28,6 +28,19 @@ PAGE = pathlib.Path(__file__).with_name("hub.html")
 PAGE_BYTES = PAGE.read_bytes()
 CODE = [pathlib.Path(__file__).with_name(name) for name in ("hub.py", "hub.html", "trainer.py", "runner.py", "play.py")]
 BEGAN = time.time()
+
+
+def helping():
+    """Other PCs: the switch, how to reach this PC, and who helps the trainings that run now."""
+    on = helpers.SWITCH.exists()
+    joined = []
+    for file in RUNS.glob("*/helpers.json"):
+        if time.time() - file.stat().st_mtime < 180:
+            try:
+                joined += json.loads(file.read_text())
+            except (OSError, ValueError):
+                pass
+    return {"on": on, "key": helpers.key() if on else "", "addresses": helpers.addresses() if on else [], "joined": joined}
 
 
 def updated(files=None, began=None):
@@ -250,7 +263,7 @@ class Hub:
         names = read_json(self.runs / "bots.json", {})
         current = (self.runs / "current.txt").read_text().strip() if (self.runs / "current.txt").exists() else ""
         titles = {bot["folder"]: bot["title"] for bot in self.listing}
-        return {"time": time.time(), "updated": updated(), "scoring": scoring.table(), "training": self.training, "queue": runner.jobs(), "runner": bool(runner.running(lines=lines)),
+        return {"time": time.time(), "updated": updated(), "scoring": scoring.table(), "helpers": helping(), "training": self.training, "queue": runner.jobs(), "runner": bool(runner.running(lines=lines)),
                 "log": tail(runner.LOG, 30), "copies": [{"pid": pid, "pair": [trainer.NAMES[trainer.same(a)], trainer.NAMES[trainer.same(b)]]}
                                                          for pid, a, b in trainer.listed()],
                 "playing": playing(lines), "bots": self.listing, "listed": self.listed,
@@ -400,6 +413,15 @@ class Hub:
     def do_scoring(self, values):
         kept = scoring.save(values)
         return ("Saved. " if kept else "Back to the defaults. ") + "It counts from the next training that starts, and the next stretch of the checkpoint loop."
+
+    def do_helpers(self, on):
+        if on:
+            helpers.key()
+            helpers.SWITCH.write_text("on")
+            return ("Other PCs can help the next training that starts here. Windows may ask once whether Python may use "
+                    "the network: allow it on private networks.")
+        helpers.SWITCH.unlink(missing_ok=True)
+        return "Off from the next training that starts. Helpers of a training that runs now stay until it ends."
 
     def do_scoring_reset(self):
         scoring.reset()

@@ -16,6 +16,11 @@ from bot.model import Policy
 class Crew:
     swing = 0.0
     waiting, kept = False, None
+    seed, options, local, names = 1, {}, 1, []
+
+    @property
+    def got_names(self):
+        return self.matchups
 
     def send(self, *message):
         """As the real one: answered later. Another request meanwhile keeps these answers for receive()."""
@@ -64,6 +69,7 @@ class LoopTests(unittest.TestCase):
             return original(crew, *args)
         original = Crew.evaluate
         with mock.patch.object(train, "Crew", Crew), mock.patch.object(train, "copies", lambda n: [1]), \
+                mock.patch.object(train.helpers, "SWITCH", pathlib.Path(folder) / "no-helpers"), \
                 mock.patch.object(train, "update", real_update), mock.patch.object(Crew, "evaluate", evaluate), \
                 mock.patch.object(train.time, "time", lambda: clock[0] + 1e6), \
                 mock.patch.object(sys, "argv", ["train", str(folder), "--minutes", "119", *more]):

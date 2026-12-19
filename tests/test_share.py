@@ -9,6 +9,9 @@ def worker(pipe, delay):
         name, *details = pipe.recv()
         if name == "close":
             return
+        if name not in ("collect", "evaluate"):
+            pipe.send(("ok", None))
+            continue
         want = details[1]
         time.sleep(delay)
         pipe.send(("ok", ({"adv": np.full(want, delay, np.float32)}, [{"delay": delay}])))
@@ -24,6 +27,9 @@ class ShareTests(unittest.TestCase):
             thread.start()
             crew.pipes.append(ours)
             self.threads.append(thread)
+        crew.local, crew.dead, crew.ready, crew.lock, crew.schedule = len(crew.pipes), set(), [], threading.Lock(), None
+        crew.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None}
+        crew.names, crew.pairs = [f"game {at}" for at in range(len(crew.pipes))], ["?"] * len(crew.pipes)
         return crew
 
     def test_the_total_is_kept_and_the_fast_copy_does_more(self):
