@@ -434,8 +434,14 @@ class Hub:
         repo = url.rstrip("/").removesuffix(".git").split("github.com/")[-1]
         if repo.count("/") != 1:
             raise ValueError("This folder is not linked to its GitHub repository.")
+        import base64, io, os, zipfile
+        saves, packed = pathlib.Path(os.environ.get("MB_GAME", r"E:\MeltyBlood-Bot")) / "winsave", io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as zip_file:
+            for file in saves.rglob("*"):
+                if file.is_file():
+                    zip_file.write(file, file.relative_to(saves.parent))
         text = (ROOT / "tools" / "helper_setup.template.cmd").read_text().replace("{address}", address).replace(
-            "{key}", helpers.key()).replace("{repo}", repo)
+            "{key}", helpers.key()).replace("{repo}", repo).replace("{winsave}", base64.b64encode(packed.getvalue()).decode())
         target = RUNS / "Melty Bot Helper Setup.cmd"
         target.write_bytes(text.replace("\r\n", "\n").replace("\n", "\r\n").encode())
         subprocess.Popen(["explorer", "/select,", str(target)])

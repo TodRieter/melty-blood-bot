@@ -44,8 +44,10 @@ The PC that trains (the desktop) learns; the other PC (the laptop) only plays fi
    (USB stick; it holds the key, so don't post it) and double-click it there. It installs Git, GitHub CLI and Python 3.13
    if missing (winget asks its own questions), has you sign in to GitHub in the browser, gets this code into
    Documents\Melty Blood Bot, installs numpy/pillow/torch, makes the bot's copy of the game next to the Steam install
-   (MBTL must be installed and started once), and puts **Melty Bot Helper** on the desktop: double-click that to help
-   (it pulls the latest code first). Or by hand, step 3:
+   (MBTL must be installed; it does not need starting: the file carries the desktop's bot settings and saves), and puts
+   **Melty Bot Helper** on the desktop: double-click that to help (it pulls the latest code first).
+   **The laptop's Steam must be in Offline Mode** (Steam menu > Go Offline...) while it helps: the copies sign in to the
+   same account, and online Steam can disconnect the desktop's copies. The helper refuses to start while Steam is online. Or by hand, step 3:
 3. Laptop, in its clone of this folder, with its own bot copy of the game (steps 1-2; no graphics card needed for this):
    ```powershell
    py -3.13 tools/helper.py --trainer 192.168.0.93 --key <the key> --copies 4 --hours 2

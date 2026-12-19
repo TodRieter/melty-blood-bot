@@ -4,7 +4,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = Get-Content -Litera
 pause
 exit /b
 ::PS::
-$trainer = '{address}'; $key = '{key}'; $repo = '{repo}'
+$trainer = '{address}'; $key = '{key}'; $repo = '{repo}'; $winsave = '{winsave}'
 $folder = Join-Path $env:USERPROFILE 'Documents\Melty Blood Bot'
 function Refresh { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
 function Has($command, $arguments) {
@@ -37,9 +37,12 @@ function Main {
     if (-not (Test-Path (Join-Path $folder 'tools\helper.py'))) { Write-Host 'The code could not be fetched.' -ForegroundColor Red; return }
     Write-Host 'Installing the Python parts (numpy, pillow, torch: a few minutes) ...' -ForegroundColor Cyan
     py -3.13 -m pip install --upgrade numpy pillow torch
-    py -3.13 (Join-Path $folder 'tools\setup_helper.py') --trainer $trainer --key $key
+    $zip = Join-Path $env:TEMP 'melty-bot-winsave.zip'
+    [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($winsave))
+    py -3.13 (Join-Path $folder 'tools\setup_helper.py') --trainer $trainer --key $key --winsave $zip
     if ($LASTEXITCODE -ne 0) { Write-Host 'The setup stopped: see above.' -ForegroundColor Red; return }
     Write-Host ''
-    Write-Host 'Done. Double-click "Melty Bot Helper" on the desktop whenever this PC should help.' -ForegroundColor Green
+    Write-Host 'Done. Before helping, put Steam on this PC in Offline Mode (Steam menu > Go Offline...): online, it could' -ForegroundColor Green
+    Write-Host 'disconnect the training PC, which uses the same account. Then double-click "Melty Bot Helper" on the desktop.' -ForegroundColor Green
 }
 Main

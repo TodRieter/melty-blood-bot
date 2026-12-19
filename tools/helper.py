@@ -26,6 +26,26 @@ HIDDEN = 0x08000000
 REFUSED = 3
 
 
+def steam_offline():
+    """True if this PC's Steam is set to Offline Mode (its last signed-in account), None if Steam is not found.
+    Online, the copies would show the account in-game on a second PC, and Steam can disconnect the trainer's."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            steam = pathlib.Path(winreg.QueryValueEx(key, "SteamPath")[0])
+    except OSError:
+        return None
+    listing = steam / "config" / "loginusers.vdf"
+    if not listing.exists():
+        return None
+    import re
+    users = [dict(re.findall(r'"(\w+)"\s+"([^"]*)"', block)) for block in re.findall(r"\{([^{}]*)\}", listing.read_text(errors="ignore"))]
+    if not users:
+        return None
+    last = max(users, key=lambda user: int(user.get("timestamp", 0)))
+    return last.get("WantsOfflineMode") == "1"
+
+
 def connect(host, key):
     from multiprocessing.connection import Client
     from bot.helpers import PORT
@@ -126,7 +146,11 @@ def main():
     parser.add_argument("--copies", type=int, default=saved.get("copies", 4), help="copies of the game here (~850 MB and a core each)")
     parser.add_argument("--hours", type=float, default=saved.get("hours", 2.0), help="before the next rotation")
     parser.add_argument("--idle", type=int, default=saved.get("idle", 0), help="open copies only after this many seconds without mouse or keyboard")
+    parser.add_argument("--online-ok", action="store_true", help="this PC uses another Steam account than the trainer's")
     args = parser.parse_args()
+    if not args.online_ok and steam_offline() is not True:
+        raise SystemExit("Put Steam on this PC in Offline Mode first (Steam menu > Go Offline...). Online, the game copies here "
+                         "would show your account in-game on a second PC, and Steam can disconnect the training PC's copies.")
     if not args.trainer or not args.key:
         parser.error("give --trainer and --key once (they are remembered)")
     SAVED.parent.mkdir(parents=True, exist_ok=True)

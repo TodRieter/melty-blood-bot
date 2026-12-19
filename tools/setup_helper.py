@@ -60,13 +60,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--trainer", required=True)
     parser.add_argument("--key", required=True)
+    parser.add_argument("--winsave", help="zip of the training PC's bot copy settings and saves (the setup file has it)")
     args = parser.parse_args()
     steam = find_game()
     if steam is None:
-        raise SystemExit("MELTY BLOOD TYPE LUMINA is not installed in Steam here. Install it, start it once, then run the setup again.")
-    if not (steam / "winsave").exists():
-        raise SystemExit("Start MELTY BLOOD TYPE LUMINA once from Steam (it makes its settings), close it, then run the setup again.")
+        raise SystemExit("MELTY BLOOD TYPE LUMINA is not installed in Steam here. Install it (no need to start it), then run the setup again.")
     game = pathlib.Path(steam.drive + "\\") / "MeltyBlood-Bot"          # the same drive: hard links need it
+    if args.winsave and not (game / "winsave").exists():
+        import zipfile
+        zipfile.ZipFile(args.winsave).extractall(game)  # windowed, difficulty 5, all unlocked: no need to start the game here
+    if not (game / "winsave").exists() and not (steam / "winsave").exists():
+        raise SystemExit("No game settings: start MELTY BLOOD TYPE LUMINA once from Steam in Offline Mode, close it, run the setup again.")
     os.environ["MB_STEAM"], os.environ["MB_GAME"] = str(steam), str(game)
     for name in ("MB_STEAM", "MB_GAME"):
         subprocess.run(["setx", name, os.environ[name]], capture_output=True)
