@@ -423,6 +423,25 @@ class Hub:
         helpers.SWITCH.unlink(missing_ok=True)
         return "Off from the next training that starts. Helpers of a training that runs now stay until it ends."
 
+    def do_helper_setup(self):
+        """The laptop's one-click setup: a file with this PC's address and key in it."""
+        if not helpers.SWITCH.exists():
+            raise ValueError("Let other PCs help first.")
+        address = (helpers.addresses() or [""])[0]
+        if not address:
+            raise ValueError("This PC has no home network address right now.")
+        url = subprocess.run(["git", "-C", str(ROOT), "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+        repo = url.rstrip("/").removesuffix(".git").split("github.com/")[-1]
+        if repo.count("/") != 1:
+            raise ValueError("This folder is not linked to its GitHub repository.")
+        text = (ROOT / "tools" / "helper_setup.template.cmd").read_text().replace("{address}", address).replace(
+            "{key}", helpers.key()).replace("{repo}", repo)
+        target = RUNS / "Melty Bot Helper Setup.cmd"
+        target.write_bytes(text.replace("\r\n", "\n").replace("\n", "\r\n").encode())
+        subprocess.Popen(["explorer", "/select,", str(target)])
+        return ("Made Melty Bot Helper Setup.cmd (the folder is open). Copy it to the laptop, for example with a USB stick, "
+                "and double-click it there. It holds the key: don't post it anywhere.")
+
     def do_scoring_reset(self):
         scoring.reset()
         return "Every weight is back to its default, from the next training that starts."

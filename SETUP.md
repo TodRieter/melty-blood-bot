@@ -40,7 +40,13 @@ The PC that trains (the desktop) learns; the other PC (the laptop) only plays fi
 1. Desktop: Melty Bot, Train page, **Other PCs: Let other PCs help**. It shows the command for the laptop, with this PC's
    address and key (the key is in `runs\helper-key.txt`). Start a training: the next one that starts lets helpers in.
    Windows may ask once whether Python may use the network: allow it on **private** networks.
-2. Laptop, in its clone of this folder, with its own bot copy of the game (steps 1-2; no graphics card needed for this):
+2. **One click:** on the same card, **Make the laptop's setup file**. Copy `Melty Bot Helper Setup.cmd` to the laptop
+   (USB stick; it holds the key, so don't post it) and double-click it there. It installs Git, GitHub CLI and Python 3.13
+   if missing (winget asks its own questions), has you sign in to GitHub in the browser, gets this code into
+   Documents\Melty Blood Bot, installs numpy/pillow/torch, makes the bot's copy of the game next to the Steam install
+   (MBTL must be installed and started once), and puts **Melty Bot Helper** on the desktop: double-click that to help
+   (it pulls the latest code first). Or by hand, step 3:
+3. Laptop, in its clone of this folder, with its own bot copy of the game (steps 1-2; no graphics card needed for this):
    ```powershell
    py -3.13 tools/helper.py --trainer 192.168.0.93 --key <the key> --copies 4 --hours 2
    ```
@@ -48,8 +54,8 @@ The PC that trains (the desktop) learns; the other PC (the laptop) only plays fi
    9 characters, mirrors too) that nobody plays yet, opens them muted (this takes the laptop's screen ~2 minutes a copy),
    plays them for the desktop, then switches. The address and key are remembered; next time `py -3.13 tools/helper.py`.
    Stop: Ctrl+C, or create `runs\helper-stop`. The training goes on without it.
-3. Both PCs need the same code: `git pull` on both. A helper with other code is refused and says so.
-4. The desktop can rotate too: run the same command on it with `--trainer 127.0.0.1` (it takes this screen every
+4. Both PCs need the same code: `git pull` on both. A helper with other code is refused and says so.
+5. The desktop can rotate too: run the same command on it with `--trainer 127.0.0.1` (it takes this screen every
    rotation; `--idle 180` waits until you have been away for 3 minutes).
 Decisions trained per pairing: `runs\<training>\schedule.json`. A round of learning has the same size as without helpers:
 they make rounds come sooner, they do not change how the bot learns.
