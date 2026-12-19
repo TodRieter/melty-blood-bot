@@ -1,0 +1,366 @@
+[
+ {
+  "bot": "runs\\reads-fast\\at-17.1m.pt",
+  "matches": 20,
+  "akiha_won": 9,
+  "far_damage_share": 0.6700530281886687,
+  "far_blocked": 0.20276497695852536,
+  "close_blocked": 0.14444444444444443,
+  "damage": {
+   "far": 252084,
+   "close": 124131
+  },
+  "contacts": {
+   "far": [
+    217,
+    44
+   ],
+   "close": [
+    90,
+    13
+   ]
+  }
+ },
+ {
+  "bot": "runs\\reads-shots\\at-23.2m.pt",
+  "matches": 20,
+  "akiha_won": 13,
+  "far_damage_share": 0.5854464279207829,
+  "far_blocked": 0.31512605042016806,
+  "close_blocked": 0.16666666666666666,
+  "damage": {
+   "far": 241016,
+   "close": 170663
+  },
+  "contacts": {
+   "far": [
+    238,
+    75
+   ],
+   "close": [
+    132,
+    22
+   ]
+  }
+ },
+ {
+  "bot": "runs\\reads-shots\\at-26.2m.pt",
+  "matches": 20,
+  "akiha_won": 12,
+  "far_damage_share": 0.6554426847100121,
+  "far_blocked": 0.26359832635983266,
+  "close_blocked": 0.24770642201834864,
+  "damage": {
+   "far": 255057,
+   "close": 134080
+  },
+  "contacts": {
+   "far": [
+    239,
+    63
+   ],
+   "close": [
+    109,
+    27
+   ]
+  }
+ },
+ {
+  "bot": "runs\\reads-moves\\at-29.2m.pt",
+  "matches": 20,
+  "akiha_won": 13,
+  "far_damage_share": 0.632878818383147,
+  "far_blocked": 0.3352941176470588,
+  "close_blocked": 0.24096385542168675,
+  "damage": {
+   "far": 172893,
+   "close": 100292
+  },
+  "contacts": {
+   "far": [
+    170,
+    57
+   ],
+   "close": [
+    83,
+    20
+   ]
+  }
+ },
+ {
+  "bot": "runs\\meter-on\\latest.pt",
+  "matches": 10,
+  "zoner": false,
+  "akiha_won": 10,
+  "far_damage_share": 0.5388187276330189,
+  "far_blocked": 0.4146341463414634,
+  "close_blocked": 0.1935483870967742,
+  "damage": {
+   "far": 36436,
+   "close": 31186
+  },
+  "contacts": {
+   "far": [
+    41,
+    17
+   ],
+   "close": [
+    31,
+    6
+   ]
+  }
+ },
+ {
+  "bot": "runs\\meter-on\\latest.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 8,
+  "far_damage_share": 0.511168727562824,
+  "far_blocked": 0.6363636363636364,
+  "close_blocked": 0.15,
+  "damage": {
+   "far": 20504,
+   "close": 19608
+  },
+  "contacts": {
+   "far": [
+    22,
+    14
+   ],
+   "close": [
+    20,
+    3
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-35.8m.pt",
+  "matches": 20,
+  "zoner": false,
+  "akiha_won": 20,
+  "far_damage_share": 0.5139669954826219,
+  "far_blocked": 0.3333333333333333,
+  "close_blocked": 0.19696969696969696,
+  "damage": {
+   "far": 61325,
+   "close": 57992
+  },
+  "contacts": {
+   "far": [
+    60,
+    20
+   ],
+   "close": [
+    66,
+    13
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-35.8m.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 10,
+  "far_damage_share": 0.26929487179487177,
+  "far_blocked": 0.5,
+  "close_blocked": 0.07407407407407407,
+  "damage": {
+   "far": 8402,
+   "close": 22798
+  },
+  "contacts": {
+   "far": [
+    6,
+    3
+   ],
+   "close": [
+    27,
+    2
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-38.9m.pt",
+  "matches": 20,
+  "zoner": false,
+  "akiha_won": 20,
+  "far_damage_share": 0.5843088744066297,
+  "far_blocked": 0.38333333333333336,
+  "close_blocked": 0.3269230769230769,
+  "damage": {
+   "far": 58099,
+   "close": 41333
+  },
+  "contacts": {
+   "far": [
+    60,
+    23
+   ],
+   "close": [
+    52,
+    17
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-38.9m.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 10,
+  "far_damage_share": 0.3805930591500109,
+  "far_blocked": 0.5,
+  "close_blocked": 0.12,
+  "damage": {
+   "far": 12206,
+   "close": 19865
+  },
+  "contacts": {
+   "far": [
+    8,
+    4
+   ],
+   "close": [
+    25,
+    3
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-41.9m.pt",
+  "matches": 20,
+  "zoner": false,
+  "akiha_won": 20,
+  "far_damage_share": 0.5242646812221216,
+  "far_blocked": 0.4,
+  "close_blocked": 0.20689655172413793,
+  "damage": {
+   "far": 62528,
+   "close": 56740
+  },
+  "contacts": {
+   "far": [
+    50,
+    20
+   ],
+   "close": [
+    58,
+    12
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-41.9m.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 9,
+  "far_damage_share": 0.5565588077336198,
+  "far_blocked": 0.14285714285714285,
+  "close_blocked": 0.2692307692307692,
+  "damage": {
+   "far": 16581,
+   "close": 13211
+  },
+  "contacts": {
+   "far": [
+    7,
+    1
+   ],
+   "close": [
+    26,
+    7
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-42.0m.pt",
+  "matches": 20,
+  "zoner": false,
+  "akiha_won": 20,
+  "far_damage_share": 0.5381865973144562,
+  "far_blocked": 0.4583333333333333,
+  "close_blocked": 0.2054794520547945,
+  "damage": {
+   "far": 77395,
+   "close": 66412
+  },
+  "contacts": {
+   "far": [
+    72,
+    33
+   ],
+   "close": [
+    73,
+    15
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-42.0m.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 7,
+  "far_damage_share": 0.5733841175291389,
+  "far_blocked": 0.2,
+  "close_blocked": 0.125,
+  "damage": {
+   "far": 20022,
+   "close": 14897
+  },
+  "contacts": {
+   "far": [
+    15,
+    3
+   ],
+   "close": [
+    24,
+    3
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-43.8m.pt",
+  "matches": 20,
+  "zoner": false,
+  "akiha_won": 20,
+  "far_damage_share": 0.5145348616972112,
+  "far_blocked": 0.31666666666666665,
+  "close_blocked": 0.3114754098360656,
+  "damage": {
+   "far": 67915,
+   "close": 64078
+  },
+  "contacts": {
+   "far": [
+    60,
+    19
+   ],
+   "close": [
+    61,
+    19
+   ]
+  }
+ },
+ {
+  "bot": "runs\\zoner\\at-43.8m.pt",
+  "matches": 10,
+  "zoner": true,
+  "akiha_won": 10,
+  "far_damage_share": 0.39112238427393786,
+  "far_blocked": 0.2857142857142857,
+  "close_blocked": 0.3333333333333333,
+  "damage": {
+   "far": 9252,
+   "close": 14403
+  },
+  "contacts": {
+   "far": [
+    7,
+    2
+   ],
+   "close": [
+    24,
+    8
+   ]
+  }
+ }
+]

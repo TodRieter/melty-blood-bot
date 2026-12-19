@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv*/
+
+# Data that stays on each machine: saved bots (20 GB; slim copies go in shared/), recorded rounds, backups, logs
+runs/**
+!runs/**/
+!runs/**/*.py
+!runs/projectiles/probe.json
+matches/
+backups/
+*.log
+*.out
+*.err
+
+# Built hook objects (the .exe and .dll are kept: building them needs Visual Studio)
+harness/*.obj

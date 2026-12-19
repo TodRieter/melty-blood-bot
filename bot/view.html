@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Inside the Melty bots</title>
+<style>
+:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--blue:#338ced;--track:#262626}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif;padding:14px}
+h1{font-size:18px;margin:0 0 2px}h2{font-size:18px;margin:0}h3{font-size:13px;margin:0 0 2px;font-weight:600}
+p{margin:0}.soft{color:var(--soft);font-size:12px}
+header{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-bottom:12px;flex-wrap:wrap}
+#bots{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,680px),1fr))}
+.bot{background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:14px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+/*PANEL_CSS*/
+#wait{padding:60px 0;text-align:center;color:var(--soft)}
+.solo{padding:0;overflow:hidden}.solo header,.solo details,.solo #tip{display:none!important}.solo #bots{display:block}
+.solo .inside{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;margin-top:16px}
+.solo .bot{width:900px;height:900px;border:0;border-radius:0;padding:26px 30px;display:flex;flex-direction:column;justify-content:space-between}
+.solo h2{font-size:34px;line-height:1.1}.solo h3{font-size:18px}.solo .soft{font-size:14px}.solo .top{margin:0}
+.solo .flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 40px}.solo .mid{grid-column:1/3;grid-row:2}
+.solo .row{font-size:15px;line-height:1.3;margin-top:3px;grid-template-columns:1fr 46px}.solo .bar{height:6px}.solo .net h3,.solo .net p{display:inline-block;margin:0 10px 4px 0}
+.solo .low{margin:0;gap:28px;grid-template-columns:226px 112px minmax(0,1fr)}.solo .low>div:first-child{display:contents}.solo .low .value-box p{height:40px}.solo table,.solo ul{font-size:14px}.solo .mem{min-height:0;height:196px;overflow:hidden}.solo .mem tbody tr:nth-child(n+4),.solo .habits li:nth-child(n+3){display:none}.solo .habits li,.solo td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.solo table{table-layout:fixed}.solo th:nth-child(1){width:46%}.solo .dir h3{margin:0!important}
+.solo .value{margin-top:22px}.solo .pad{grid-template-columns:repeat(3,36px)}.solo .pad div{height:34px}
+.solo .life{display:block}.life{display:none;height:10px;background:var(--track);border-radius:0 4px 4px 0;margin-top:8px;width:340px}.life i{display:block;height:100%;background:var(--ink);border-radius:inherit}
+.solo .recalls .flow>.in>.soft,.solo .recalls .flow>.out>.soft{display:none}.solo .recalls .row{margin-top:0}.solo .recalls .flow{gap:10px 40px}.solo .recalls .inside{margin-top:8px}.solo .recalls .net+.net{margin-top:8px}.solo .expects{font-size:15px;margin-top:4px}
+.solo #wait{height:100vh;padding:0;display:grid;place-items:center;font-size:20px}
+@media(max-width:620px){.flow,.low{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><div><h1>Inside the Melty bots</h1><p class="soft" id="state">Waiting for a fight</p></div>
+<label class="soft"><input type="checkbox" id="hold"> Hold the picture still</label></header>
+<div id="wait">Start a match. This fills in by itself.</div><div id="bots"></div><div id="tip"></div>
+<script>
+/*PANEL_JS*/
+const solo=+new URLSearchParams(location.search||location.hash.slice(1)).get("player");
+if(solo){document.body.classList.add("solo");document.title="Melty bot, player "+solo;const fit=()=>$("#bots").style.zoom=Math.min(innerWidth,innerHeight)/900;addEventListener("resize",fit);setTimeout(fit)}
+const panels={};
+function bot(side){const e=make("section","bot");e.innerHTML='<div class="top"><div><h2></h2><p class="soft net-name"></p><div class="life"><i></i></div></div><p class="soft level"></p></div>';
+ $("#bots").append(e);const p=panel(e);p.box=e;return p}
+function show(m){
+ if(m.problem){$("#state").textContent="The picture of the network cannot be made: "+m.problem;$("#wait").textContent="The picture of the network cannot be made. "+m.problem;return}
+ $("#wait").style.display="none";$("#state").textContent=`${m.names[0]} ${pct(m.lives[0])} health  vs  ${m.names[1]} ${pct(m.lives[1])} health`;
+ const here=new Set(m.bots.map(b=>b.side));for(const s in panels)if(!here.has(+s)){panels[s].box.remove();delete panels[s]}
+ for(const b of m.bots){if(solo&&b.side!==solo-1)continue;const p=panels[b.side]||(panels[b.side]=bot(b.side)),e=p.box;e.style.order=b.side;
+  $(".life i",e).style.width=m.lives[b.side]*100+"%";$("h2",e).textContent=`${m.names[b.side]} (player ${b.side+1})`;$(".net-name",e).textContent=b.network;$(".level",e).textContent=m.level===6?"SimPaL":"Level "+m.level;
+  e.classList.toggle("recalls",!!b.recall);fill(p,b,solo?(b.recall?96:64):32);
+  $(".note",e).textContent=(b.leaning?"Its play now leans toward: "+(b.trying.join("; ")||"nothing yet")+". ":"")+("The opponent's habits" in b.matters?"The bot sees a summary of the opponent's habits. This list is the same match, written out for you.":"This list is only for you. This bot does not read it.");
+  $(".habits",e).replaceChildren(...b.memory.habits.slice(0,3).map(t=>make("li","",t)));
+  $("tbody",e).replaceChildren(...b.memory.entries.map(x=>{const r=make("tr");r.append(make("td","",x[0]),make("td","",x[1]),make("td","",(x[2]>0?"+":"")+Math.round(x[2]*100)+"%"));return r}))}}
+let next=null;new EventSource("/events").onmessage=e=>{if(!$("#hold").checked&&e.data){next=e.data}};
+(function tick(){if(next){const m=JSON.parse(next);next=null;show(m)}requestAnimationFrame(tick)})();
+</script></body></html>

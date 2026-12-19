@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Melty Bot</title>
+<style>
+:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--raised:#222;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--blue:#338ced;--blue2:#1b64be;--good:#4fb06d;--bad:#e5695e;--warn:#e5a14f;--track:#262626}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,"Segoe UI",sans-serif;display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+h1{font-size:17px;margin:0}h2{font-size:20px;margin:0 0 4px}h3{font-size:14px;margin:0 0 6px}p{margin:0}.soft{color:var(--soft)}.small{font-size:12px}
+header{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--line);background:#111;flex-wrap:wrap}
+#now{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--raised);font-size:12px;border:1px solid var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--soft)}.dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}.dot.busy{background:var(--blue)}
+nav{padding:14px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:6px;color:var(--soft);font-size:14px}
+nav button:hover{background:var(--raised);color:var(--ink)}nav button[aria-current=page]{background:var(--raised);color:var(--ink);box-shadow:inset 3px 0 var(--blue)}
+nav button:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav .foot{margin-top:auto;font-size:12px;color:var(--soft);padding:8px 12px}
+main{overflow:auto;padding:20px 24px 60px}
+section[data-page]{display:none;max-width:1100px}section[data-page].shown{display:block}
+.lead{margin-bottom:18px}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:16px;min-width:0}
+.card+.card{margin-top:14px}.grid .card+.card{margin-top:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row+.row{margin-top:10px}.spread{justify-content:space-between}
+button.b{cursor:pointer;font:inherit;border-radius:6px;padding:7px 14px;border:1px solid #3a3a3a;background:var(--raised);color:var(--ink)}
+button.b:hover:not(:disabled){border-color:#555}button.b:disabled{opacity:.45;cursor:default}
+button.main{background:var(--blue2);border-color:var(--blue2)}button.main:hover:not(:disabled){background:var(--blue)}
+button.danger{color:#ffb4ac;border-color:#5a2a26}button.danger:hover:not(:disabled){border-color:var(--bad)}
+button.link{all:unset;cursor:pointer;color:var(--blue);font-size:13px}button.link:hover{text-decoration:underline}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--soft);min-width:0}
+select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:#111;border:1px solid #3a3a3a;border-radius:6px;padding:7px 9px;min-width:0}
+textarea{width:100%;min-height:70px;resize:vertical}
+.sortby{display:grid;gap:4px;margin-top:14px;font-size:12px;color:var(--soft)}
+.weights{display:grid;gap:8px;margin-top:10px}.weights h4{margin:10px 0 0;font-size:13px}.weight{display:grid;grid-template-columns:minmax(150px,1fr) 90px 80px;gap:4px 10px;align-items:center}
+.weight input[type=number]{width:90px}.weight .soft{grid-column:1/-1;font-size:12px}
+.check{display:flex;gap:9px;align-items:flex-start;cursor:pointer}.check input{margin-top:3px;accent-color:var(--blue)}.check span b{display:block;font-weight:600;color:var(--ink)}.check span{color:var(--soft);font-size:13px}
+.form{display:grid;gap:14px 18px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));align-items:start}
+.bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:var(--blue);border-radius:inherit;transition:width .5s}
+.log{font:12px/1.5 ui-monospace,Consolas,monospace;background:#0f0f0f;border:1px solid var(--line);border-radius:6px;padding:10px;max-height:220px;overflow:auto;white-space:pre-wrap;color:#cfcfcf;margin-top:10px}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:#2a2a2a;color:#cfcfcf;margin-right:4px}
+.badge.mem{background:#1b3a5e;color:#cce3fd}.badge.live{background:#1f3d28;color:#bde5c8}.badge.train{background:#4a3517;color:#f5d6a8}.badge.old{background:#3a2020;color:#f0b8b0}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}.keys kbd{font:12px ui-monospace,Consolas,monospace;background:#2a2a2a;border:1px solid #444;border-bottom-width:2px;border-radius:4px;padding:1px 6px;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--soft);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line)}td{padding:7px 8px;border-bottom:1px solid #242424}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.pairs{display:grid;gap:8px}.pair{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center}
+.queue li{list-style:none;padding:10px 0;border-bottom:1px solid #242424}.queue{padding:0;margin:0}
+.empty{color:var(--soft);padding:10px 0}
+#toast{position:fixed;right:20px;bottom:20px;max-width:440px;padding:12px 16px;border-radius:8px;background:#1d2b3a;border:1px solid var(--blue2);box-shadow:0 8px 30px #000a;display:none;z-index:9}
+#toast.bad{background:#3a1d1b;border-color:var(--bad)}
+.bot .title{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.bot h3{margin:0;font-size:16px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0}.stats div b{display:block;font-size:18px}.stats div span{font-size:12px;color:var(--soft)}
+details summary{cursor:pointer;color:var(--soft);font-size:13px}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:#2a2113;border-radius:0 6px 6px 0;font-size:13px;margin-top:10px}
+.big{font-size:15px}
+dialog{background:var(--card);color:var(--ink);border:1px solid #3a3a3a;border-radius:10px;padding:20px;width:min(460px,92vw)}dialog::backdrop{background:#000a}
+.choices{display:grid;gap:8px;margin:12px 0;max-height:260px;overflow:auto}.choices label{padding:8px 10px;border:1px solid var(--line);border-radius:6px}.choices label:has(input:checked){border-color:var(--blue)}
+@media(max-width:760px){body{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto;border:0}nav .foot{display:none}}
+</style></head><body>
+<header><h1>Melty Bot</h1><div id="now" aria-live="polite"></div></header>
+<nav aria-label="Pages">
+ <button data-go="home">Home</button><button data-go="play">Play against a bot</button><button data-go="watch">Watch two bots</button>
+ <button data-go="train">Train</button><button data-go="bots">Bots</button>
+ <label class="sortby">Sort bot lists<select id="sort-bots"><option value="new">Newest first</option><option value="best">Best against habits2</option><option value="trained">Most trained</option><option value="name">A to Z</option></select></label>
+ <div class="foot">Everything keeps running when you close this window.</div>
+</nav>
+<main>
+<section data-page="home">
+ <h2>Home</h2><p class="soft lead">What is going on, and the most used buttons.</p>
+ <div class="grid">
+  <div class="card"><h3>Training</h3><div id="h-training"></div></div>
+  <div class="card"><h3>Playing</h3><div id="h-playing"></div></div>
+ </div>
+ <div class="card" style="margin-top:14px"><div class="row spread"><h3>Who plays which character</h3><button class="link" data-go="bots">Change on the Bots page</button></div><table><thead><tr><th>Character</th><th>Bot</th></tr></thead><tbody id="h-chars"></tbody></table></div>
+</section>
+
+<section data-page="play">
+ <h2>Play against a bot</h2><p class="soft lead">You are player 1, the bot is player 2. The game opens by itself if it is not open yet.</p>
+ <div class="card"><div class="form">
+  <label class="f">Bot<select id="p-bot"></select></label>
+  <label class="f">Level<select id="p-level"><option value="">The Game Difficulty you pick in the game</option><option>1</option><option>2</option><option>3</option><option>4</option><option value="5">5 (full strength)</option><option value="6">SimPaL (keeps rounds close)</option></select></label>
+  <div style="display:grid;gap:10px"><label class="check"><input type="checkbox" id="p-adapt" checked><span><b>Adapt to me</b>Learns what works against you and remembers it next time</span></label>
+  <label class="check"><input type="checkbox" id="p-view"><span><b>Show its network</b>A window that shows what the bot is thinking</span></label></div>
+ </div>
+ <h3 style="margin-top:18px">Memory between matches</h3>
+ <div class="form">
+  <div style="display:grid;gap:10px">
+   <label class="check"><input type="radio" name="p-mem" value="fresh" checked><span><b>A fresh memory each match</b>As in its training: every match it starts knowing nothing about you</span></label>
+   <label class="check"><input type="radio" name="p-mem" value="keep"><span><b>Remember me between matches</b>What it noticed about you carries on into the next match, kept in your profile</span></label>
+  </div>
+  <label class="f">Profile<div class="row"><select id="p-profile" style="flex:1"></select><button class="link" id="p-new">New profile</button></div>
+   <span class="small" id="p-profile-info"></span></label>
+ </div>
+ <p class="note" id="p-mem-note" hidden></p>
+ <p class="soft small" style="margin-top:8px">Only bots with a memory of their own use this. The habit notes of "Adapt to me" are kept either way.</p>
+ <div id="p-train"></div>
+ <div class="row" style="margin-top:16px"><button class="b main" id="p-go">Start playing</button><button class="b danger" data-stop-play>Stop the bot</button></div></div>
+ <div class="grid" style="margin-top:14px"><div class="card"><h3>In a fight</h3><div class="keys">
+  <kbd>Ctrl + 1 … 5</kbd><span>Change the level. It beeps as many times as the level</span><kbd>Ctrl + 6</kbd><span>SimPaL</span>
+  <kbd>Ctrl + 0</kbd><span>A bot takes over your side too, or you take it back</span><kbd>Ctrl + 9</kbd><span>Look inside the networks</span></div></div>
+  <div class="card"><h3>What it says</h3><div class="log" id="p-log">Nothing is playing.</div></div></div>
+</section>
+
+<section data-page="watch">
+ <h2>Watch two bots</h2><p class="soft lead">Pick a bot for each player, then pick both characters in the game: Versus, Vs CPU.</p>
+ <div class="card"><div class="form">
+  <label class="f">Player 1<select id="w-one"></select></label><label class="f">Player 2<select id="w-two"></select></label>
+  <label class="f">Level<select id="w-level"><option value="">The Game Difficulty you pick</option><option>1</option><option>2</option><option>3</option><option>4</option><option value="5" selected>5 (full strength)</option></select></label>
+  <label class="check"><input type="checkbox" id="w-view" checked><span><b>Show their networks</b>A window for each bot. A memory bot also shows its memory and what it expects next</span></label>
+ </div>
+ <h3 style="margin-top:18px">Player 2's memory between matches</h3>
+ <div class="form">
+  <div style="display:grid;gap:10px">
+   <label class="check"><input type="radio" name="w-mem" value="fresh" checked><span><b>A fresh memory each match</b>As in its training</span></label>
+   <label class="check"><input type="radio" name="w-mem" value="keep"><span><b>Remember player 1 between matches</b>What player 2 noticed about the bot on player 1 carries on into the next match, kept in a profile</span></label>
+  </div>
+  <label class="f">Profile<div class="row"><select id="w-profile" style="flex:1"></select><button class="link" id="w-new">New profile</button></div>
+   <span class="small" id="w-profile-info"></span></label>
+ </div>
+ <p class="note" id="w-mem-note" hidden></p>
+ <p class="soft small" style="margin-top:8px">A profile keeps what player 2 remembers about each bot on player 1 apart, and apart from what it remembers about you.</p>
+ <div id="w-train"></div>
+ <div class="row" style="margin-top:16px"><button class="b main" id="w-go">Start watching</button><button class="b danger" data-stop-play>Stop</button><button class="b" id="w-windows">Open the network windows</button></div></div>
+ <div class="card"><h3>What it says</h3><div class="log" id="w-log">Nothing is playing.</div></div>
+</section>
+
+<section data-page="train">
+ <h2>Train</h2><p class="soft lead">Add training to the queue. It runs one after the other, also with this window closed, and tells you when it is done.</p>
+ <div class="card"><div class="form">
+  <label class="f">Start from<select id="t-start"></select></label>
+  <label class="f">How long<div class="row"><input type="number" id="t-minutes" min="5" max="1440" value="120" style="width:90px"> minutes
+   <button class="link" data-min="30">30</button><button class="link" data-min="60">1 h</button><button class="link" data-min="120">2 h</button><button class="link" data-min="240">4 h</button>
+   <label class="check" style="margin-left:10px"><input type="checkbox" id="t-forever"><span><b>Until I stop it</b></span></label></div><span class="small" id="t-until"></span></label>
+  <label class="f">Name<input type="text" id="t-title" placeholder="Made up from what you pick"></label>
+ </div>
+ <div class="form" style="margin-top:14px">
+  <label class="check"><input type="checkbox" id="t-memory"><span><b>Give it a memory of its own</b>Learns what to remember about the opponent during a match. Learning takes longer</span></label>
+  <label class="check"><input type="checkbox" id="t-gpu" checked><span><b>Learn on the graphics card</b>Much faster learning. Uses the AMD version of PyTorch in .venv-gpu</span></label>
+  <label class="check"><input type="checkbox" id="t-reads" checked><span><b>Score its reads</b>Extra reward for a right read that paid off, less for a wrong one punished. Gives it a memory</span></label>
+  <label class="check"><input type="checkbox" id="t-shots" checked><span><b>Practise against projectiles</b>Starts fights at long range with shots out, and with a memory learns to see attacks coming</span></label>
+  <label class="check"><input type="checkbox" id="t-rivals" checked><span><b>Newer opponents</b>The Punisher, the current bot, the copy of you, and players with habits</span></label>
+  <label class="check"><input type="checkbox" id="t-throws"><span><b>Throw and Heat practice</b>Only for a bot without memory that goes on from another</span></label>
+  <label class="check"><input type="checkbox" id="t-give" checked><span><b>Use it when it is clearly better</b>After a test, it plays the characters it got better at</span></label>
+ </div>
+ <h3 style="margin-top:18px">Matchups <span class="soft small" id="t-count"></span></h3><div class="pairs" id="t-pairs"></div>
+ <div class="row" style="margin-top:8px"><button class="link" id="t-add">+ Add a matchup</button><button class="link" id="t-open">Use the matchups that are open now</button></div>
+ <p class="note" id="t-screen">Matchups that are not open yet are opened first. That takes the screen, mouse and keyboard for about 2 minutes each.</p>
+ <div class="row" style="margin-top:16px"><button class="b main" id="t-go">Add to the queue</button></div></div>
+ <div class="card"><div class="row spread"><h3>Queue</h3><div class="row"><button class="link" id="q-clear">Clear finished</button><button class="b" data-open="training">Watch the training</button></div></div><ul class="queue" id="q-list"></ul>
+  <details><summary>What the queue said</summary><div class="log" id="q-log"></div></details></div>
+ <div class="card"><div class="row spread"><div><h3>Scoring</h3><p class="soft small">How training rewards and punishes what a bot does, and how it practises. Changes count from the next training that starts, and from the next stretch of the checkpoint loop. A training that is running keeps the weights it began with. Unticked is off.</p></div>
+  <div class="row"><button class="link" id="s-reset">Back to the defaults</button><button class="b main" id="s-save">Save</button></div></div><div class="weights" id="s-list"></div></div>
+ <div class="card"><div class="row spread"><div><h3>Training copies of the game</h3><p class="soft small" id="c-list"></p></div><button class="b danger" id="c-close">Close them</button></div></div>
+</section>
+
+<section data-page="bots">
+ <h2>Bots</h2><p class="soft lead">Every trained bot. Rename them, write notes, and choose which one plays which character.</p>
+ <div class="row" style="margin-bottom:12px"><label class="check"><input type="checkbox" id="b-old"><span><b>Show older experiments</b></span></label><span class="soft small" id="b-count"></span></div>
+ <div id="b-list"></div>
+</section>
+</main>
+<div id="toast" role="status"></div>
+<dialog id="pick" aria-labelledby="pick-title"><h2 id="pick-title" style="font-size:17px">Who is playing?</h2>
+ <p class="soft small">The bot keeps what it remembers about you in a profile. Pick yours, or make a new one.</p>
+ <div class="choices" id="pick-list"></div>
+ <label class="check"><input type="radio" name="pick" value="" id="pick-make"><span><b>A new profile</b></span></label>
+ <input type="text" id="pick-name" style="width:100%;margin-top:6px" aria-label="Name of the new profile">
+ <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="b" id="pick-fresh">Fresh memory instead</button><button class="b" id="pick-cancel">Cancel</button><button class="b main" id="pick-ok">Use this profile and start</button></div>
+</dialog>
+<script>
+const $=(q,e=document)=>e.querySelector(q),$$=(q,e=document)=>[...e.querySelectorAll(q)];
+const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const pct=v=>Math.round(v*100)+"%",clock=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+const ago=t=>{const m=(Date.now()/1000-t)/60;return m<2?"just now":m<90?Math.round(m)+" min ago":m<36*60?Math.round(m/60)+" h ago":new Date(t*1000).toLocaleDateString()};
+const hm=m=>m==null?"":m<60?Math.round(m)+" min":`${Math.floor(m/60)} h ${String(Math.round(m%60)).padStart(2,"0")} min`;
+let S=null,firstFill=true;
+/* --- pages --- */
+function go(page){for(const s of $$("section[data-page]"))s.classList.toggle("shown",s.dataset.page===page);for(const b of $$("nav button"))b.toggleAttribute("aria-current",b.dataset.go===page),b.dataset.go===page&&b.setAttribute("aria-current","page");location.hash=page;$("main").scrollTop=0}
+for(const b of $$("[data-go]"))b.onclick=()=>go(b.dataset.go);
+const fromHash=()=>go(["home","play","watch","train","bots"].includes(location.hash.slice(1))?location.hash.slice(1):"home");
+fromHash();addEventListener("hashchange",()=>{if(!$(`section[data-page="${location.hash.slice(1)}"]`)?.classList.contains("shown"))fromHash()});
+/* --- talking to the program --- */
+let toastTimer;function toast(text,bad){const t=$("#toast");t.textContent=text;t.className=bad?"bad":"";t.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",bad?9000:5000)}
+async function act(ask,button){if(button)button.disabled=true;try{const r=await(await fetch("/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ask)})).json();
+ if(r.problem)toast(r.problem,true);else toast(typeof r.ok==="string"?r.ok:r.ok.text);await poll();return r.problem?null:r}catch(e){toast("The Melty Bot program does not answer. Close this window and open Melty Bot again.",true)}finally{if(button)button.disabled=false}}
+async function poll(){try{S=await(await fetch("/state.json")).json();draw()}catch(e){$("#now").replaceChildren(pill("The program behind this window stopped. Open Melty Bot again.",""))}}
+setInterval(poll,2000);poll();
+function pill(text,dot){const p=make("span","pill");if(dot!=null){const d=make("i","dot "+dot);p.append(d)}p.append(text);return p}
+/* --- drawing --- */
+const perSecond=r=>`${Math.round(r).toLocaleString()} decisions a second`;
+const trained=d=>`${(d/1e6).toFixed(1)} million decisions trained`;
+const speedLine=t=>[t.decisions?trained(t.decisions):null,t.rate?perSecond(t.rate):null].filter(Boolean).join(" · ");
+const botName=f=>(S.bots.find(b=>b.folder===f)||{title:f}).title;
+let SORT=localStorage.getItem("sortBots")||"new";
+const meta=b=>(b.rating!=null?` · ${b.rating}% vs habits2`:"")+(b.decisions?` · ${(b.decisions/1e6).toFixed(1)}M trained`:"");
+function sortBots(list){const by={new:(a,b)=>b.changed-a.changed,best:(a,b)=>((b.rating??-1)-(a.rating??-1))||b.changed-a.changed,
+ trained:(a,b)=>((b.decisions||0)-(a.decisions||0))||b.changed-a.changed,name:(a,b)=>a.title.localeCompare(b.title)}[SORT];return [...list].sort(by)}
+function options(sel,list,keep,first){list=sortBots(list);const now=sel.value||keep;sel.replaceChildren(...(first?[new Option(...first)]:[]),...list.map(b=>new Option(b.title+meta(b)+(b.memory?"  (memory)":"")+(b.training?"  (training now)":""),b.folder)));if([...sel.options].some(o=>o.value===now))sel.value=now}
+function draw(){
+ const tr=S.training,pl=S.playing,wait=S.queue.filter(q=>q.state==="waiting");
+ $("#now").replaceChildren(...(tr.some(t=>t.rate)?[pill(`${perSecond(tr.reduce((a,t)=>a+(t.rate||0),0))} in all`,"busy")]:[]),
+  pill(tr.length?tr.map(t=>t.checkpoint?t.title:`Training: ${t.title}${t.rate?` · ${perSecond(t.rate)}`:""}`).join(", "):"Not training",tr.length?"busy":""),pill(pl?(pl.watching?"Two bots are fighting":"A bot is playing you"):"Not playing",pl?"on":""),
+  pill(wait.length?`${wait.length} waiting in the queue`:"Queue empty",null),pill(`${S.copies.length} training copies open`,null),...(S.updated?[pill("The app was updated: close this window and open Melty Bot again","busy")]:[]));
+ drawHome();drawPlay();drawTrain();drawBots();firstFill=false}
+function trainingCard(box){box.replaceChildren();if(!S.training.length){box.append(make("p","empty","Nothing is training."));const b=make("button","b","Train a bot");b.onclick=()=>go("train");box.append(b);return}
+ for(const t of S.training){const e=make("div");e.append(make("div","big",t.title));
+  e.append(make("p","soft",t.rate||t.decisions?speedLine(t):t.checkpoint?"Testing a checkpoint: no learning right now":"Starting: the speed shows after its first update"));
+  if(t.minutes){const left=Math.max(0,t.minutes-t.done);e.append(Object.assign(make("div","bar"),{innerHTML:`<i style="width:${Math.min(100,t.done/t.minutes*100)}%"></i>`}),make("p","soft small",`${hm(t.done)} of ${hm(t.minutes)}, done at about ${clock(Date.now()/1000+left*60)}${t.memory?" · with memory":""}${t.by==="outside"?" · started outside this window":""}`))}
+  const r=make("div","row");r.style.marginTop="10px";const w=make("button","b","Watch the training");w.onclick=()=>act({do:"open",what:"training"},w);r.append(w);
+  if(t.folder){const s=make("button","b danger","Stop and save");s.onclick=()=>confirm(`Stop "${t.title}"? It saves what it learned first.`)&&act({do:"stop-training",folder:t.folder},s);r.append(s)}e.append(r);box.append(e)}
+ const wait=S.queue.filter(q=>q.state==="waiting");if(wait.length)box.append(make("p","soft small",`Next in the queue: ${wait[0].title}`))}
+function drawHome(){trainingCard($("#h-training"));const box=$("#h-playing");box.replaceChildren();
+ if(S.playing){box.append(make("p","big",S.playing.watching?"Two bots are fighting.":"A bot is playing you."),make("div","log",S.playing.lines.slice(-5).join("\n")||"Starting…"));const r=make("div","row");r.style.marginTop="10px";const s=make("button","b danger","Stop");s.onclick=()=>act({do:"stop-play"},s);r.append(s);box.append(r)}
+ else{box.append(make("p","empty","Nothing is playing."));const r=make("div","row"),a=make("button","b main","Play against a bot"),b=make("button","b","Watch two bots");a.onclick=()=>go("play");b.onclick=()=>go("watch");r.append(a,b);box.append(r)}
+ $("#h-chars").replaceChildren(...S.characters.map(c=>{const r=make("tr");r.append(make("td","",c.name),make("td","",c.title));return r}))}
+function trainingChoice(box){box.replaceChildren();if(!S.training.length)return;box.className="note";box.innerHTML=`Training is running. <label class="check" style="margin-top:6px"><input type="radio" name="${box.id}" value="play" checked><span>Keep it running. Both are a bit slower</span></label><label class="check"><input type="radio" name="${box.id}" value="stop"><span>Stop the training first (it saves)</span></label>`}
+function drawPlay(){const fine=S.bots.filter(b=>b.fits&&!b.you);
+ options($("#p-bot"),fine,firstFill&&S.settings.play?S.settings.play.bot||"":"",["The bot each character has (see Home)",""]);
+ options($("#w-one"),fine,firstFill&&S.settings.watch?S.settings.watch.one:(fine.find(b=>!b.memory&&b.plays.length)||fine.find(b=>!b.memory)||{}).folder);options($("#w-two"),fine,firstFill&&S.settings.watch?S.settings.watch.two:(fine.find(b=>b.memory)||{}).folder);
+ profileOptions(firstFill?{p:S.settings.play&&S.settings.play.profile,w:S.settings.watch&&S.settings.watch.profile}:undefined);
+ if(firstFill&&S.settings.watch&&S.settings.watch.fresh===false)$('input[name="w-mem"][value="keep"]').checked=true;
+ {const two=S.bots.find(b=>b.folder===$("#w-two").value),note=$("#w-mem-note");note.textContent=two&&!two.memory?`${two.title} on player 2 has no memory of its own, so the profile is not used.`:"";note.hidden=!note.textContent||$('input[name="w-mem"]:checked').value!=="keep"}
+ {const pick=S.bots.find(b=>b.folder===$("#p-bot").value),note=$("#p-mem-note"),users=[...new Set(S.characters.map(c=>c.bot))].filter(f=>(S.bots.find(b=>b.folder===f)||{}).memory);
+  note.textContent=!pick?(users.length?"Only characters played by a memory bot use the profile.":"None of the characters is played by a memory bot, so the profile is not used. Pick a memory bot above, such as \u201cFresh bot with its own memory\u201d."):pick.memory?"":`${pick.title} has no memory of its own, so the profile is not used.`;
+  note.hidden=!note.textContent||!keepMemory()}
+ if(firstFill&&S.settings.play){if(S.settings.play.fresh===false)$('input[name="p-mem"][value="keep"]').checked=true;$("#p-level").value=S.settings.play.level||"";$("#p-adapt").checked=S.settings.play.adapt!==false;$("#p-view").checked=!!S.settings.play.view}
+ for(const id of ["p-train","w-train"])if(!!S.training.length!==!!$("#"+id).childElementCount)trainingChoice($("#"+id));
+ const lines=S.playing?S.playing.lines.join("\n")||"Starting…":"Nothing is playing.";for(const id of ["p-log","w-log"])if($("#"+id).textContent!==lines){$("#"+id).textContent=lines;$("#"+id).scrollTop=1e9}
+ for(const b of $$("[data-stop-play]"))b.disabled=!S.playing;$("#p-go").disabled=$("#w-go").disabled=!!S.playing;$("#w-windows").disabled=!S.playing}
+const answer=id=>{const r=$(`#${id} input:checked`);return r?r.value:"play"};
+const keepMemory=()=>$('input[name="p-mem"]:checked').value==="keep";
+function startPlay(button,profile){const fresh=!keepMemory();return act({do:"play",bot:$("#p-bot").value||null,level:$("#p-level").value||null,adapt:$("#p-adapt").checked,view:$("#p-view").checked,training:answer("p-train"),fresh,profile:fresh?null:profile},button)}
+$("#p-go").onclick=e=>{if(keepMemory()&&!$("#p-profile").value)return askProfile("p");startPlay(e.target,$("#p-profile").value)};
+let asking="p";
+const starters={p:(button,profile)=>startPlay(button,profile),w:(button,profile)=>startWatch(button,profile)};
+function askProfile(page){asking=page;$("#pick-title").textContent=page==="p"?"Who is playing?":"Which profile keeps player 2's memory?";const list=$("#pick-list");list.replaceChildren(...S.profiles.map((p,i)=>{const l=make("label","check"),r=make("input");r.type="radio";r.name="pick";r.value=p.id;r.checked=i===0;const t=make("span");t.append(make("b","",p.name),`${p.memories?p.memories+" matchups remembered":"nothing remembered yet"} · ${p.used?"last played "+ago(p.used):"never played"}`);l.append(r,t);return l}));
+ $("#pick-make").checked=!S.profiles.length;$("#pick-name").value=S.default_profile;$("#pick").showModal()}
+$("#pick-name").onfocus=()=>$("#pick-make").checked=true;
+$("#pick-cancel").onclick=()=>$("#pick").close();
+$("#pick-fresh").onclick=e=>{$(`input[name="${asking}-mem"][value="fresh"]`).checked=true;$("#pick").close();starters[asking](e.target)};
+$("#pick-ok").onclick=async e=>{let id=$('#pick input[name="pick"]:checked')?.value;
+ if(!id){const made=await act({do:"profile-create",name:$("#pick-name").value},e.target);if(!made)return;id=made.ok.id}
+ $("#pick").close();profilesSeen="";profileOptions(id,asking);starters[asking](e.target,id)};
+for(const page of ["p","w"]){$(`#${page}-new`).onclick=async e=>{const name=prompt("Name of the new profile",S.default_profile);if(name==null)return;const made=await act({do:"profile-create",name},e.target);if(made){profilesSeen="";profileOptions(made.ok.id,page);$(`input[name="${page}-mem"][value="keep"]`).checked=true}};
+ $(`#${page}-profile`).onchange=()=>{if($(`#${page}-profile`).value)$(`input[name="${page}-mem"][value="keep"]`).checked=true;profileInfo(page)}}
+let profilesSeen="";
+function profileOptions(keep,only){const key=JSON.stringify(S.profiles);if(key===profilesSeen&&!keep)return;profilesSeen=key;
+ for(const page of only?[only]:["p","w"]){const sel=$(`#${page}-profile`),now=(keep&&typeof keep==="object"?keep[page]:keep)||sel.value;sel.replaceChildren(new Option("Pick a profile…",""),...S.profiles.map(p=>new Option(p.name,p.id)));if([...sel.options].some(o=>o.value===now))sel.value=now;profileInfo(page)}}
+function profileInfo(page="p"){const p=S.profiles.find(x=>x.id===$(`#${page}-profile`).value),box=$(`#${page}-profile-info`);box.replaceChildren();if(!p)return;
+ box.append(`${p.memories?p.memories+" matchups remembered":"Nothing remembered yet"} · ${p.used?"last played "+ago(p.used):"never played"} · `);
+ const rn=make("button","link","Rename");rn.onclick=()=>{const n=prompt("New name",p.name);if(n)act({do:"profile-rename",id:p.id,name:n},rn)};
+ const cl=make("button","link","Forget everything");cl.onclick=()=>confirm(`Forget everything the bots remember about ${p.name}? This cannot be undone.`)&&act({do:"profile-clear",id:p.id},cl);box.append(rn," · ",cl)}
+
+function startWatch(button,profile){const fresh=$('input[name="w-mem"]:checked').value!=="keep";return act({do:"watch",one:$("#w-one").value,two:$("#w-two").value,level:$("#w-level").value||null,view:$("#w-view").checked,training:answer("w-train"),fresh,profile:fresh?null:profile},button)}
+$("#w-go").onclick=e=>{if($("#w-one").value===$("#w-two").value&&!confirm("Both players have the same bot. Start anyway?"))return;
+ if($('input[name="w-mem"]:checked').value==="keep"&&!$("#w-profile").value)return askProfile("w");startWatch(e.target,$("#w-profile").value)};
+$("#w-windows").onclick=e=>act({do:"open",what:"networks"},e.target);
+for(const b of $$("[data-stop-play]"))b.onclick=()=>act({do:"stop-play"},b);
+for(const b of $$("[data-open]"))b.onclick=()=>act({do:"open",what:b.dataset.open},b);
+/* --- train --- */
+function pairRow(one,two){const r=make("div","pair"),a=make("select"),b=make("select"),x=make("button","link","Remove");for(const s of [a,b])for(const [k,n] of S.matchups)s.append(new Option(n,k));a.value=one||"saber";b.value=two||"aoko";a.setAttribute("aria-label","Player 1");b.setAttribute("aria-label","Player 2");x.onclick=()=>{r.remove();pairsChanged()};a.onchange=b.onchange=pairsChanged;r.append(a,make("span","soft","vs"),b,x);$("#t-pairs").append(r)}
+function pairs(){return $$("#t-pairs .pair").map(r=>$$("select",r).map(s=>s.value))}
+function pairsChanged(){const p=pairs(),open=S.copies.map(c=>c.pair.join()),names=Object.fromEntries(S.matchups),missing=p.filter(x=>!open.includes(x.map(k=>names[k]).join())).length;
+ $("#t-count").textContent=`${p.length} of 8`;$("#t-add").disabled=p.length>=8;$("#t-screen").hidden=!missing;$("#t-screen").textContent=`${missing} of these are not open yet and are opened first. That takes the screen, mouse and keyboard for about ${missing*2} minutes.`}
+function untilText(){const m=+$("#t-minutes").value||0,busy=S&&S.training.some(t=>t.minutes);$("#t-until").textContent=m?(busy?`${hm(m)} of training, after what runs now`:`About ${hm(m+16)} with opening and the test, done around ${clock(Date.now()/1000+(m+16)*60)}`):""}
+$("#t-forever").onchange=()=>{$("#t-minutes").disabled=$("#t-forever").checked;$("#t-until").textContent=$("#t-forever").checked?"Trains until you press Stop and save (a week at most), then tests itself. Progress shows on the Bots page.":"";if(!$("#t-forever").checked)untilText()};
+$("#t-minutes").oninput=untilText;for(const b of $$("[data-min]"))b.onclick=()=>{$("#t-minutes").value=b.dataset.min;untilText()};
+$("#t-add").onclick=()=>{pairRow();pairsChanged()};
+$("#t-open").onclick=()=>{$("#t-pairs").replaceChildren();const keys=Object.fromEntries(S.matchups.map(([k,n])=>[n,k]));for(const c of S.copies)pairRow(keys[c.pair[0]],keys[c.pair[1]]);if(!S.copies.length)toast("No training copies are open.",true);pairsChanged()};
+function trainOptions(){const scratch=!$("#t-start").value;$("#t-throws").disabled=scratch||$("#t-memory").checked;if($("#t-throws").disabled)$("#t-throws").checked=false}
+$("#t-start").onchange=$("#t-memory").onchange=trainOptions;
+$("#t-go").onclick=e=>act({do:"queue-add",pairs:pairs(),minutes:$("#t-minutes").value,start:$("#t-start").value,memory:$("#t-memory").checked,rivals:$("#t-rivals").checked,gpu:$("#t-gpu").checked,reads:$("#t-reads").checked,shots:$("#t-shots").checked,until:$("#t-forever").checked,throws:$("#t-throws").checked,give:$("#t-give").checked,title:$("#t-title").value},e.target).then(ok=>{if(ok)$("#t-title").value=""});
+$("#q-clear").onclick=e=>act({do:"queue-clear"},e.target);
+$("#c-close").onclick=e=>confirm("Close all training copies of the game? The next training opens its matchups again.")&&act({do:"close-copies"},e.target);
+let queueSeen="";
+function drawTrain(){if(S.scoring)drawScoring();const fine=S.bots.filter(b=>b.fits&&!b.you);options($("#t-start"),fine,firstFill&&S.settings.train?S.settings.train.start:"",["A new bot, from nothing",""]);
+ if(firstFill){const t=S.settings.train||{};for(const [one,two] of (t.pairs||S.copies.map(c=>{const k=Object.fromEntries(S.matchups.map(([a,b])=>[b,a]));return[k[c.pair[0]],k[c.pair[1]]]})))pairRow(one,two);if(!pairs().length)pairRow();
+  if(t.minutes)$("#t-minutes").value=t.minutes;if(t.memory!=null)$("#t-memory").checked=t.memory;if(t.rivals!=null)$("#t-rivals").checked=t.rivals;if(t.give!=null)$("#t-give").checked=t.give;for(const k of ["gpu","reads","shots"])if(t[k]!=null)$("#t-"+k).checked=t[k];trainOptions()}
+ pairsChanged();untilText();
+ const key=JSON.stringify(S.queue);if(key!==queueSeen){queueSeen=key;const list=$("#q-list");list.replaceChildren();
+  if(!S.queue.length)list.append(make("li","empty","The queue is empty."));
+  for(const q of S.queue){const li=make("li"),top=make("div","row spread"),left=make("div");left.append(make("b","",q.title),make("p","soft small",`${q.pairs.length} matchups · ${hm(q.minutes)}${q.memory?" · memory":""}${q.start?" · from "+botName(q.start):" · from nothing"}`));
+   const state={waiting:q.note?"Waiting: "+q.note:"Waiting",running:"Running since "+clock(q.began),done:"Done "+(q.ended?ago(q.ended):""),stopped:"Stopped"}[q.state];
+   const right=make("div","row");right.append(make("span","badge "+(q.state==="running"?"train":q.state==="done"?"live":""),state));
+   if(q.state==="waiting"){for(const [t,by] of [["↑",-1],["↓",1]]){const b=make("button","b",t);b.title=by<0?"Earlier":"Later";b.setAttribute("aria-label",b.title);b.onclick=()=>act({do:"queue-move",id:q.id,by},b);right.append(b)}}
+   if(q.state==="waiting"||q.state==="running"){const x=make("button","b danger",q.state==="running"?"Stop":"Remove");x.onclick=()=>(q.state!=="running"||confirm(`Stop "${q.title}"? It saves what it learned first.`))&&act({do:"queue-remove",id:q.id},x);right.append(x)}
+   if(q.state==="done"){const b=make("button","link","See the bot");b.onclick=()=>{go("bots");setTimeout(()=>{const e=document.getElementById("bot-"+q.folder);if(e)e.scrollIntoView({behavior:"smooth"})},100)};right.append(b)}
+   top.append(left,right);li.append(top);list.append(li)}}
+ const lines=S.log.join("\n");if($("#q-log").textContent!==lines)$("#q-log").textContent=lines||"Nothing yet.";
+ $("#c-list").textContent=S.copies.length?S.copies.map(c=>c.pair.join(" vs ")).join(" · "):"None open.";$("#c-close").disabled=!S.copies.length||!!S.training.length}
+/* --- bots --- */
+let botsSeen="",editing=null,weightsSeen="";
+$("#sort-bots").value=SORT;$("#sort-bots").onchange=e=>{SORT=e.target.value;localStorage.setItem("sortBots",SORT);botsSeen="";draw()};
+function drawScoring(){const key=JSON.stringify(S.scoring);if(key===weightsSeen||document.activeElement?.closest?.("#s-list"))return;weightsSeen=key;
+ const box=$("#s-list"),parts=[];let group="";
+ for(const w of S.scoring){if(w.group!==group){group=w.group;parts.push(make("h4","",group))}
+  const row=make("div","weight");row.dataset.name=w.name;const on=make("label","check");const tick=document.createElement("input");tick.type="checkbox";tick.checked=w.on;
+  on.append(tick,make("span","",w.label));const num=document.createElement("input");Object.assign(num,{type:"number",min:0,max:w.most,step:w.most/100,value:w.value});
+  row.append(on,num,make("span","soft",`default ${w.default}`),make("span","soft",w.explain));parts.push(row)}
+ box.replaceChildren(...parts)}
+$("#s-save").onclick=e=>act({do:"scoring",values:Object.fromEntries([...document.querySelectorAll("#s-list .weight")].map(r=>[r.dataset.name,{value:r.querySelector("input[type=number]").value,on:r.querySelector("input[type=checkbox]").checked}]))},e.target).then(()=>weightsSeen="");
+$("#s-reset").onclick=e=>{if(confirm("Put every weight back to its default?"))act({do:"scoring-reset"},e.target).then(()=>weightsSeen="")};
+$("#b-old").onchange=()=>{botsSeen="";drawBots()};
+function drawBots(){if(!S.listed){$("#b-list").replaceChildren(make("p","empty","Reading the bots. The first time this takes a minute…"));return}
+ const showOld=$("#b-old").checked,list=sortBots(S.bots.filter(b=>showOld||b.main));
+ $("#b-count").textContent=`${list.length} of ${S.bots.length} shown`;
+ const key=JSON.stringify([list,S.characters,S.training.map(t=>[t.folder,t.rate,t.decisions])])+showOld+SORT;if(key===botsSeen||editing)return;botsSeen=key;
+ const names=Object.fromEntries(S.characters.map(c=>[c.number,c.name]));
+ $("#b-list").replaceChildren(...list.map(b=>{const c=make("div","card bot");c.id="bot-"+b.folder;
+  const t=make("div","title");t.append(make("h3","",b.title));if(b.memory)t.append(make("span","badge mem","memory"));if(b.training)t.append(make("span","badge train","training now"));
+  const now=b.training&&S.training.find(t=>t.folder===b.folder);
+  if(b.plays.length)t.append(make("span","badge live",b.plays.length===S.characters.length?"plays every character":"plays "+b.plays.map(n=>names[n]).join(", ")));
+  if(!b.fits)t.append(make("span","badge old","from before the new moves: cannot play"));if(b.you)t.append(make("span","badge","learned from your saved rounds"));
+  c.append(t,...(now&&speedLine(now)?[make("p","",speedLine(now))]:[]),make("p","soft small",`Folder ${b.folder} · changed ${ago(b.changed)}${meta(b)}${b.minutes?" · trained "+hm(b.minutes)+" in its last run":""}`));
+  const st=make("div","stats");for(const r of Object.values(b.results)){const d=make("div");d.append(make("b","",pct(r.won)),make("span","",`against ${r.name}, ${r.fights} fights`));st.append(d)}
+  if(st.childElementCount)c.append(st,make("p","soft small","Win rates in its training, its last fights against each."));
+  const acts=make("div","row");acts.style.marginTop="12px";
+  if(b.fits&&!b.you){const p=make("button","b main","Play against it");p.onclick=()=>{go("play");$("#p-bot").value=b.folder};
+   const sel=make("select");sel.setAttribute("aria-label","Character");sel.append(new Option("every character","all"),...S.characters.map(x=>new Option(x.name,x.number)));
+   const give=make("button","b","Use it for");give.onclick=()=>act({do:"give",bot:b.folder,character:sel.value},give);acts.append(p,give,sel)}
+  const rn=make("button","b","Rename");rn.onclick=()=>{const n=prompt("New name",b.title);if(n)act({do:"rename",bot:b.folder,title:n},rn).then(()=>botsSeen="")};
+  const of=make("button","link","Open its folder");of.onclick=()=>act({do:"open",what:"folder",bot:b.folder},of);acts.append(rn,of);c.append(acts);
+  const d=make("details"),note=make("textarea");d.append(make("summary","",b.notes?"Notes: "+b.notes.split("\n")[0].slice(0,80):"Add a note"),note);note.value=b.notes;note.placeholder="Anything to remember about this bot";
+  note.onfocus=()=>editing=b.folder;note.onblur=()=>{editing=null;if(note.value!==b.notes)act({do:"note",bot:b.folder,text:note.value}).then(()=>botsSeen="")};c.append(d);return c}))}
+</script></body></html>

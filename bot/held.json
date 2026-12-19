@@ -1,0 +1,120 @@
+{
+ "2": [
+  [
+   "236C",
+   "hold C",
+   4
+  ],
+  [
+   "hold B",
+   "hold B",
+   3
+  ],
+  [
+   "moon charge",
+   "moon charge",
+   8
+  ]
+ ],
+ "15": [
+  [
+   "236B",
+   "hold B",
+   8
+  ],
+  [
+   "214A",
+   "hold A",
+   12
+  ],
+  [
+   "214B",
+   "hold B",
+   12
+  ],
+  [
+   "214C",
+   "hold C",
+   23
+  ],
+  [
+   "421A",
+   "hold A",
+   6
+  ],
+  [
+   "421B",
+   "hold B",
+   8
+  ],
+  [
+   "421C",
+   "hold C",
+   8
+  ],
+  [
+   "moon charge",
+   "moon charge",
+   8
+  ]
+ ],
+ "11": [
+  [
+   "236C",
+   "hold C",
+   2
+  ],
+  [
+   "214A",
+   "hold A",
+   6
+  ],
+  [
+   "214C",
+   "hold C",
+   4
+  ],
+  [
+   "623C",
+   "hold C",
+   16
+  ],
+  [
+   "hold C",
+   "hold C",
+   3
+  ],
+  [
+   "moon charge",
+   "moon charge",
+   8
+  ]
+ ],
+ "12": [
+  [
+   "236C",
+   "hold C",
+   6
+  ],
+  [
+   "214A",
+   "hold A",
+   6
+  ],
+  [
+   "214B",
+   "hold B",
+   4
+  ],
+  [
+   "hold C",
+   "hold C",
+   5
+  ],
+  [
+   "moon charge",
+   "moon charge",
+   8
+  ]
+ ]
+}

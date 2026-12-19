@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Melty bots in training</title>
+<style>
+:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--blue:#338ced;--track:#262626;--good:#4fb06d;--bad:#e5695e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif;padding:16px 20px 40px}
+h1{font-size:20px;margin:0}h2{font-size:22px;margin:0}h3{font-size:13px;margin:0 0 2px;font-weight:600}
+p{margin:0}.soft{color:var(--soft);font-size:12px}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--axis);border-radius:6px;padding:6px 10px}button{cursor:pointer}button:hover,select:hover{border-color:var(--soft)}
+header{display:flex;justify-content:space-between;gap:12px 24px;align-items:center;flex-wrap:wrap}
+.tools{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin:14px 0}.tools label{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:12px}
+.tiles{display:flex;gap:12px 34px;flex-wrap:wrap;margin-top:14px;padding:12px 0;border-block:1px solid var(--line)}
+.tile b{display:block;font-size:22px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}.tile small{font-size:12px;color:var(--soft);font-weight:400}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.cards.pairs{grid-template-columns:repeat(auto-fill,minmax(min(100%,470px),1fr))}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}.pair .card{border:0;border-radius:0}
+.card{display:flex;flex-direction:column;gap:8px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;color:inherit;text-decoration:none;cursor:pointer}.card:hover{background:#202020}
+.card:focus-visible{outline-offset:-2px}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:start}.head strong{font-size:16px;display:block;line-height:1.2}.rate{text-align:right}.rate b{font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums}
+.change{white-space:nowrap;font-size:12px;color:var(--soft)}.up::before,.down::before,.flat::before{margin-right:4px}.up::before{content:"▲";color:var(--good)}.down::before{content:"▼";color:var(--bad)}.flat::before{content:"■";color:var(--axis);font-size:9px;vertical-align:1px}
+.card .units,.flow,.low{transition:opacity .25s}.off .units,.off .flow,.off .low{opacity:.3}.off .flow .units{opacity:1}
+.health{display:grid;grid-template-columns:1fr 1fr;gap:6px}.health i{display:block;height:5px;background:var(--track);border-radius:3px;overflow:hidden}.health i u{display:block;height:100%;background:var(--ink);transform-origin:left;transition:transform var(--pace) linear;will-change:transform}.health i+i u{background:var(--soft);transform-origin:right}
+.health span+span{text-align:right}.health span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-variant-numeric:tabular-nums}
+.status{font-size:12px;min-height:17px;margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.status::before{display:inline-block;width:13px;margin-right:5px;text-align:center;color:var(--soft)}
+.status.play::before{content:"▶";color:var(--good)}.status.hold::before{content:"⏸"}.status.learn::before{content:"↻";color:var(--blue)}.status.stop::before{content:"■"}.status.odd::before{content:"!";color:var(--bad);font-weight:700}
+#clock{font-variant-numeric:tabular-nums}
+.now{font-size:12px;color:var(--soft);min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card svg{display:block;width:100%;height:34px;overflow:visible}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;margin:14px 0}
+.bar-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.bar-nav h2{margin-left:6px}.bar-nav #doing{margin:0 auto 0 10px!important}
+#line{position:relative;margin-top:8px}#line svg{display:block;width:100%;height:190px}
+.notice{border-left:3px solid var(--soft);padding:6px 12px;margin-bottom:14px;background:#202020;border-radius:0 6px 6px 0}
+#all{position:fixed;inset:0 0 0 auto;width:min(440px,100%);background:#1d1d1d;border-left:1px solid var(--axis);padding:18px 22px 40px;overflow:auto;z-index:8;box-shadow:-12px 0 40px rgba(0,0,0,.6)}#all dt{font-weight:600;margin-top:16px}#all dd{margin:2px 0 0;color:#cfcfcf;font-size:13px}#all header{position:sticky;top:-18px;background:#1d1d1d;padding:14px 0 8px}
+.film-bar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap}.film-bar h3{margin-right:4px}#deck{display:flex;gap:8px 12px;align-items:center;flex:1;flex-wrap:wrap;font-size:12px;color:var(--soft)}#deck label{display:flex;gap:6px;align-items:center}#at{flex:1;min-width:140px;accent-color:var(--blue)}#when{min-width:104px;font-variant-numeric:tabular-nums}#story{margin-top:6px}#stage{width:100%;height:210px;margin-top:10px;image-rendering:auto}
+.empty{padding:70px 0;text-align:center;color:var(--soft)}
+/*PANEL_CSS*/
+:root{--pace:250ms}
+.box table td,.box table th{padding:5px 10px 5px 0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.mem{min-height:0}
+@media(max-width:900px){.two,.flow,.low{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.pair{grid-template-columns:1fr}}
+</style></head><body>
+<main id="over">
+<header><div><h1>Melty bots in training</h1><p class="soft" id="state">Looking for a training run</p></div>
+<div class="tools" style="margin:0"><label>Training run <select id="run"></select></label><button id="what" type="button">What is all this?</button></div></header>
+<section class="tiles" id="total"></section>
+<div class="tools"><label>Sort by <select id="sort"><option value="pair">Who fights who</option><option value="name">Character name, A to Z</option><option value="won">Win rate</option><option value="improved">Most improved</option><option value="lead">Health lead</option><option value="swinging">Least hit out of its own attacks</option><option value="fights">Most practice</option></select></label>
+<button id="turn" type="button" aria-pressed="false">Reverse order</button><label>Show <select id="only"><option value="">all characters</option></select></label><span class="soft" id="note"></span></div>
+<section class="cards" id="cards"></section><p class="empty" id="empty" hidden></p></main>
+<main id="one" hidden><div class="bar-nav"><button id="back" type="button">← All networks</button><h2 id="title"></h2><span id="doing" class="status" style="margin:0"></span><button id="before" type="button">Previous</button><button id="after" type="button">Next</button></div>
+<section class="tiles" id="tiles" style="margin:0 0 14px"></section>
+<div class="two"><section class="box"><h3 data-i="line">Win rate over time</h3><p class="soft">Against everyone except itself. The dashed line is half</p><div id="line"></div></section>
+<section class="box"><h3 data-i="kinds">Win rate by opponent</h3><p class="soft">Its last 100 fights against each</p><table style="margin-top:8px"><thead><tr><th>Opponent</th><th class="n">Win rate</th><th class="n">All fights</th></tr></thead><tbody id="kinds"></tbody></table></section></div>
+<section class="box" id="film" style="margin-bottom:14px"><div class="film-bar"><h3 data-i="replay">Replay one fight at normal speed</h3><button id="ask" type="button">Watch a fight</button>
+<span id="deck" hidden><button id="play" type="button">Pause</button><input id="at" type="range" min="0" value="0" aria-label="Place in the fight"><span id="when"></span><label>Speed <select id="speed"><option value="0.25">¼</option><option value="0.5">½</option><option value="1" selected>normal</option><option value="2">2×</option></select></label><button id="livebutton" type="button">Back to live</button></span></div>
+<p class="soft" id="story">Records the next whole fight this network plays here, then shows it with the network working along</p><canvas id="stage" hidden></canvas></section><p class="notice" id="paused" hidden></p><section class="box" id="inside"></section></main>
+<aside id="all" hidden aria-label="What is all this?"><header><h2>What is all this?</h2><button id="shut" type="button">Close</button></header><dl></dl></aside>
+<div id="tip"></div>
+<script>
+/*PANEL_JS*/
+const MORE={
+ shared:["One network, many characters","All the games of a run train one shared network. What it learns as Saber also changes how it plays Aoko. Each card is that network playing one character in one game, so differences between cards come from the character and the matchup."],
+ card:["A card","One character in one game. The squares are its network, live: the first layer on top, the second below it. The two bars are health: its own on the left in white, the opponent's on the right in gray. The line with the small sign says what this game is doing right now. The line at the bottom is its win rate since the run began. Click a card to look closer."],
+ won:["Win rate","How many of its last 100 fights it won, drills and hard opponents together. Fights against itself do not count, because those are always half. The mix of opponents gets harder during the first hour, so a steady win rate can still mean that it is getting better."],
+ improved:["Improved","The change in win rate from the first 10 minutes to the last 10, in points. It only counts opponents that stay the same all run, and compares each kind with itself, so harder opponents later do not count against it. A small square means the change could still be luck. Short runs compare their first and second half."],
+ lead:["Health lead","How much more health it has left than the opponent at the end of a fight, on average. This shows progress earlier than wins do: losing by a little is better than losing by a lot."],
+ swinging:["Hit during its own attack","Of all the times it got hit, how often it was in the middle of an attack. High means that it swings at nothing or uses slow moves at bad moments, which is what you have been punishing."],
+ fights:["Fights","How many fights it has learned from in this run. Practice runs faster than real time."],
+ replay:["Replay","Training fights run about 15 times too fast to follow. This records the next whole fight of this character and plays it at normal speed, with the network below working along. The boxes are the two players, with what they are doing above them. Shots and effects are not drawn. The squares are worked out with the network as it is now, which can be a few seconds newer than the fight."],
+ time:["Training time","How long this run has been training, in hours, minutes, seconds and thousandths. It includes the pauses for learning."],
+ line:["Win rate over time","Each point is one thirtieth of the run. The opponents get harder during the first hour, so look at \"Improved\" for whether it really got better. Point at the line for the numbers."],
+ kinds:["Win rate by opponent","Who it practises against, and how it does against each. See \"The opponents\"."],
+ who:["The opponents","The game's CPU: at the hardest level. Punisher: blocks, then hits back when an attack misses. The copy of you: learned from your saved Aoko rounds, and only plays Aoko. The current bot: the one you play against now. Player with habits: repeats itself on purpose, to be read. Player with strong likes: presses some buttons far more than others, different ones every match. An older version: the same network from earlier in the run. Combo drill and simple drills: plain scripts. Itself: both sides learn."],
+ noticed:["What it has noticed","Habits of the opponent that the network is being shown right now: in this moment, the opponent usually does this. Newer choices count more. It decides by itself what to do about them."],
+ doing:["Why cards stand still","Training goes in rounds of about 8 seconds. Every game plays its share of the fights, and one that is done early waits for the others. Then all games stop for a second or two while the network learns from those fights. A card stands still during both, and says which of the two it is. Only \"No picture\" for a long time means that something is wrong."]};
+Object.assign(INFO,MORE);
+const WHO={cpu:"the game's CPU",punisher:"the Punisher",you:"the copy of you",bot:"the current bot",planted:"a player with habits",leaning:"a player with strong likes",pool:"an older version of itself",self:"itself",strings:"the combo drill",scripts:"a simple drill",anchor:"the version it started from",turtle:"the blocker"};
+const who=k=>WHO[k]||k,cap=t=>t[0].toUpperCase()+t.slice(1),points=v=>(v>0?"+":v<0?"−":"")+Math.abs(Math.round(v*100)),some=v=>v!=null;
+const NS="http://www.w3.org/2000/svg",svg=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+let stats={seats:{}},live={seats:{}},cards={},order=[],sorted=0,runs=[],seat=null,feed=null,inside=null;
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+$("#sort").value=store("sort")||"pair";if(!$("#sort").value)$("#sort").value="pair";
+
+/* --- numbers --- */
+function change(v,cls="change"){const e=make("span",cls);if(!v){e.textContent="too early to say";return e}const sure=Math.abs(v[0])>v[1];
+ e.classList.add(sure?(v[0]>0?"up":"down"):"flat");e.textContent=sure?points(v[0])+" points":"about the same";e.title=`${points(v[0])} points, give or take ${Math.round(v[1]*100)}`;return e}
+function tiles(box,s,extra){box.replaceChildren();const add=(key,value,small)=>{const t=make("div","tile"),l=make("span","soft",INFO[key][0]);l.dataset.i=key;const b=make("b");b.append(value);t.append(l,b);if(small)t.append(make("small","",small));box.append(t)};
+ add("won",some(s.won)?pct(s.won):"–",s.of?`of the last ${s.of}`:"no fights yet");add("improved",change(s.improved,""),s.improved?`give or take ${Math.round(s.improved[1]*100)}`:"needs more fights");
+ if(box.id==="total"){const c=make("span");c.id="clock";add("time",c,"hours : minutes : seconds")}
+ add("lead",some(s.lead)?points(s.lead)+"%":"–","of a health bar");add("swinging",some(s.swinging)?pct(s.swinging):"–","of the times it was hit");add("fights",s.fights.toLocaleString("en"),extra);addInfo(box)}
+/* A refresh must not close an explanation somebody is reading. */
+const calm=box=>!(infoBox&&box.contains(infoBox.from));
+
+/* --- the overview --- */
+function spark(line){const s=svg("svg",{viewBox:"0 0 100 34",preserveAspectRatio:"none","aria-hidden":"true"});s.append(svg("line",{x1:0,x2:100,y1:17,y2:17,stroke:"#474747","stroke-dasharray":"2 3","vector-effect":"non-scaling-stroke"}));
+ if(line&&line.length>1){const a=line[0][0],b=line[line.length-1][0];s.append(svg("polyline",{points:line.map(p=>`${(p[0]-a)/(b-a||1)*100},${32-p[1]*30}`).join(" "),fill:"none",stroke:"#338ced","stroke-width":2,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}))}return s}
+function card(key){const a=make("a","card");a.href="#seat="+key;a.innerHTML='<div class="head"><div><strong></strong><span class="soft other"></span></div><div class="rate"><b></b><br></div></div><div class="units"></div><div class="units" style="margin-top:-5px"></div><div class="lives"><div class="health"><i><u></u></i><i><u></u></i></div><div class="health soft"><span></span><span></span></div></div><div class="now"></div><div class="status"></div><div class="spark"></div>';
+ const c={a,nets:a.querySelectorAll(".units"),key};[512,256].forEach((n,i)=>grid(c.nets[i],new Array(n).fill(0),{of:[]},64));return c}
+function twice(s){return Object.values(stats.seats).filter(o=>o.name===s.name&&o.other===s.other&&o.side===s.side).length>1?`, game ${s.game+1}`:""}
+function seatsNow(){const out={};for(const k in live.seats)out[k]={won:null,improved:null,lead:null,swinging:null,fights:0,line:[],kinds:{},of:0,...live.seats[k]};if(!showsLive())for(const k in out)delete out[k];for(const k in stats.seats)out[k]=stats.seats[k];return out}
+const showsLive=()=>live.run&&live.run===$("#run").value;
+const byName=(a,b)=>a.name.localeCompare(b.name)||a.other.localeCompare(b.other)||a.game-b.game;
+function sortKeys(all){const by=$("#sort").value,turn=$("#turn").getAttribute("aria-pressed")==="true"?-1:1,keys=Object.keys(all);
+ const value=s=>by==="improved"?(s.improved?s.improved[0]:null):by==="swinging"?(some(s.swinging)?-s.swinging:null):s[by];
+ return keys.sort((x,y)=>{const a=all[x],b=all[y];if(by==="pair"){const m=s=>[s.side?s.other:s.name,s.side?s.name:s.other].join(" ");return turn*(m(a).localeCompare(m(b))||a.game-b.game)||a.side-b.side}
+  if(by==="name")return turn*byName(a,b);const u=value(a),v=value(b);if(!some(u)||!some(v))return some(v)-some(u)||byName(a,b);return turn*(v-u)||byName(a,b)})}
+function layout(force){const all=seatsNow(),keys=Object.keys(all);if(!force&&keys.length===order.length&&Date.now()-sorted<15000)return;sorted=Date.now();order=sortKeys(all);
+ const names=[...new Set(keys.map(k=>all[k].name))].sort(),only=$("#only"),was=only.value;if(only.options.length!==names.length+1)only.replaceChildren(new Option("all characters",""),...names.map(n=>new Option(n)));only.value=names.includes(was)?was:"";
+ const pick=only.value,shown=order.filter(k=>!pick||all[k].name===pick),box=$("#cards"),paired=$("#sort").value==="pair"&&!pick,out=[];
+ for(const k of shown)if(!cards[k])cards[k]=card(k);
+ if(paired)for(const k of shown){if(all[k].side&&shown.includes(all[k].game+"-0"))continue;const p=make("div","pair");p.append(cards[k].a);const o=all[k].game+"-"+(1-all[k].side);if(shown.includes(o))p.append(cards[o].a);out.push(p)}
+ else for(const k of shown)out.push(cards[k].a);
+ box.classList.toggle("pairs",paired);const focus=document.activeElement;box.replaceChildren(...out);if(focus&&box.contains(focus))focus.focus({preventScroll:true});
+ $("#empty").hidden=shown.length>0;$("#empty").textContent=runs.length||live.run?"The first fights are still going on. This fills in by itself.":"No training has run with this window yet. It fills in by itself when one starts."}
+function drawStats(){const all=seatsNow();for(const k in all){const c=cards[k]||(cards[k]=card(k)),s=all[k],e=c.a;$("strong",e).textContent=s.name;$(".other",e).textContent="vs "+s.other+twice(s);
+  $(".rate b",e).textContent=some(s.won)?pct(s.won):"–";const old=$(".rate .change",e),now=change(s.improved);old?old.replaceWith(now):$(".rate",e).append(now);$(".spark",e).replaceChildren(spark(s.line))}
+ if(stats.all&&calm($("#total")))tiles($("#total"),stats.all,"all characters together");$("#total").hidden=!stats.all}
+function drawLive(){const on=showsLive();for(const k in cards){const c=cards[k],s=on&&live.seats[k];c.a.classList.toggle("off",!s||!s.learns);
+  if(!s){$(".now",c.a).textContent=on?"No fight seen yet":"";continue}
+  if(s.n===c.n)continue;c.n=s.n;if(s.units)s.units.forEach((u,i)=>grid(c.nets[i],u,{of:[]},64));const h=c.a.querySelectorAll(".health u");h[0].style.transform=`scaleX(${s.lives[0]})`;h[1].style.transform=`scaleX(${s.lives[1]})`;const t=c.a.querySelectorAll(".health span");t[0].textContent="Health "+pct(s.lives[0]);t[1].textContent=`${s.other} ${pct(s.lives[1])}`;
+  $(".now",c.a).textContent=s.learns?`Now fighting ${who(s.against)}`:`This side is now ${who(s.against)}`}
+ const r=runs.find(r=>r.run===$("#run").value);$("#state").textContent=live.problem&&on?"The picture of the networks cannot be made: "+live.problem:on&&live.doing?{playing:"Playing. ",learning:"Learning from the last fights. ",testing:"Testing itself. Pictures go on after that. ",starting:"Starting. ",finished:"This run is finished. "}[live.doing]+"All cards share one network":r&&r.checkpoint?"Checkpoint testing: the loop is measuring this run against the old best. Learning goes on after that, in a few minutes":r?"This run is not training now. These are its results":"No training is running"}
+
+/* What a game is doing, also while no picture comes. */
+function status(s){if(!showsLive()||!s)return["stop","Not training now"];const d=live.doing,still=Date.now()/1000-s.n,sec=still.toFixed(1)+" s";
+ if(d==="finished")return["stop","This run is finished"];if(!d)return["odd",`No picture for ${Math.round(still)} s. The training may have stopped`];
+ if(d==="learning")return["learn","Network is learning from these fights"];if(d==="testing")return["learn","Testing itself, no pictures now"];if(d==="starting")return["hold","Starting"];
+ if(still<.8)return["play","Fighting"];if(still>20)return["odd",`No picture for ${Math.round(still)} s. This game may be stuck`];
+ return s.n<live.since?["hold","Setting up its next fights"]:["hold",`Done, waiting for the other games, ${sec}`]}
+function say(e,[cls,text]){const c="status "+cls;if(e.className!==c)e.className=c;if(e.textContent!==text)e.textContent=text}
+setInterval(()=>{if(seat)say($("#doing"),status(live.seats[seat]));else for(const k in cards)say($(".status",cards[k].a),status(live.seats[k]))},100);
+const two=n=>String(Math.floor(n)).padStart(2,"0");
+(function clock(){const e=$("#clock");if(e&&some(stats.seconds)){const going=showsLive()&&live.doing&&live.doing!=="finished",t=stats.seconds+(going?Math.max(0,Date.now()/1000-stats.written):0);
+ e.textContent=`${two(t/3600)}:${two(t/60%60)}:${two(t%60)}.${String(Math.floor(t%1*1000)).padStart(3,"0")}`}requestAnimationFrame(clock)})();
+
+/* --- one network --- */
+function chart(line){const box=$("#line");box.replaceChildren();if(line.length<2){box.append(make("p","empty","Too few fights for a line yet."));return}
+ const W=box.clientWidth||600,H=190,L=38,R=12,T=10,B=24,end=line[line.length-1][0],x=m=>L+(W-L-R)*m/end,y=v=>T+(H-T-B)*(1-v),s=svg("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`Win rate from ${pct(line[0][1])} to ${pct(line[line.length-1][1])}`});
+ const text=(a,b,t,anchor)=>{const e=svg("text",{x:a,y:b,fill:"#9c9c9c","font-size":11,"text-anchor":anchor});e.textContent=t;s.append(e)};
+ for(const v of [0,.5,1]){s.append(svg("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v===.5?"#5a5a5a":"#303030",...(v===.5?{"stroke-dasharray":"4 4"}:{})}));text(L-6,y(v)+4,pct(v),"end")}
+ text(L,H-6,"start","start");text(W-R,H-6,Math.round(end)+" min","end");
+ s.append(svg("polyline",{points:line.map(p=>x(p[0])+","+y(p[1])).join(" "),fill:"none",stroke:"#338ced","stroke-width":2,"stroke-linejoin":"round"}));
+ const cross=svg("line",{y1:T,y2:H-B,stroke:"#9c9c9c",visibility:"hidden"}),dot=svg("circle",{r:4,fill:"#338ced",stroke:"#191919","stroke-width":2,visibility:"hidden"});s.append(cross,dot);
+ s.onpointermove=e=>{const r=s.getBoundingClientRect(),at=(e.clientX-r.left)/r.width*W,p=line.reduce((a,b)=>Math.abs(x(b[0])-at)<Math.abs(x(a[0])-at)?b:a);cross.setAttribute("x1",x(p[0]));cross.setAttribute("x2",x(p[0]));dot.setAttribute("cx",x(p[0]));dot.setAttribute("cy",y(p[1]));for(const q of [cross,dot])q.setAttribute("visibility","visible");
+  tip.textContent=`${pct(p[1])} won around minute ${Math.round(p[0])}, ${p[2]} fights`;tip.style.display="block";tip.style.left=Math.min(innerWidth-270,e.clientX+14)+"px";tip.style.top=e.clientY+14+"px"};
+ s.onpointerleave=()=>{tip.style.display="none";cross.setAttribute("visibility","hidden");dot.setAttribute("visibility","hidden")};box.append(s)}
+let lineSeen="";
+function drawOne(){const s=seatsNow()[seat];if(!s)return;$("#title").textContent=`${s.name} vs ${s.other}${twice(s)}`;if(calm($("#tiles")))tiles($("#tiles"),s);
+ const now=seat+JSON.stringify(s.line)+innerWidth;if(now!==lineSeen){lineSeen=now;chart(s.line)}
+ $("#kinds").replaceChildren(...Object.entries(s.kinds).sort((a,b)=>b[1].fights-a[1].fights).map(([k,v])=>{const r=make("tr");r.append(make("td","",cap(who(k))),make("td","n",k==="self"?"–":pct(v.won)),make("td","n",v.fights.toLocaleString("en")));return r}))}
+function openSeat(key){closeInfo();rest("Records the next whole fight this network plays here, then shows it with the network working along");if(feed){feed.close();feed=null}seat=key;$("#over").hidden=!!key;$("#one").hidden=!key;$("#inside").replaceChildren();$("#paused").hidden=true;inside=null;lineSeen="";if(!key){layout(true);return}
+ scrollTo(0,0);drawOne();inside=panel($("#inside"));$(".value-box p",inside.e).textContent="Since you opened this, over several fights. Above the line: it expects to come out ahead";const m=$(".mem",inside.e);m.innerHTML='<h3 data-i="noticed">What it has noticed about the opponent</h3><p class="soft">What the opponent usually does, and in which moment</p><ul class="habits"></ul>';addInfo(m);
+ inside.e.hidden=true;wait("Waiting for its next picture.");
+ if(!showsLive()){wait("This run is not training now, so there is no live picture of its network.");return}
+ feed=new EventSource("/events?seat="+key);const mine=feed;feed.onmessage=e=>{if(!e.data||mine!==feed||film)return;const b=JSON.parse(e.data);inside.e.classList.toggle("off",!b.learns);
+  if(!b.learns){wait(`Right now ${who(b.against)} plays this side, so the network is resting here. `+(inside.last?"The picture below is from its last fight.":"It comes back with the next fight."));return}
+  $("#paused").hidden=true;inside.e.hidden=false;show1(b)}}
+function show1(b){fill(inside,b,32);$(".habits",inside.e).replaceChildren(...(b.noticed.length?b.noticed.map(h=>make("li","",`${cap(h[0])}: ${h[1]} (${pct(h[2])})`)):[make("li","soft","Nothing clear yet in this match")]))}
+function wait(t){$("#paused").textContent=t;$("#paused").hidden=false}
+function step(by){if(!order.length)return;location.hash="seat="+order[(order.indexOf(seat)+by+order.length)%order.length]}
+function route(){const k=/^#seat=(\d+-[01])$/.exec(location.hash);openSeat(k?k[1]:null)}
+
+/* --- keeping up --- */
+async function look(){try{runs=await(await fetch("/runs.json")).json();const pick=$("#run"),was=pick.value,sign=JSON.stringify(runs);if(pick.sign!==sign){const newest=runs.find(r=>r.live);pick.replaceChildren(...runs.map(r=>new Option(r.title+(r.live?" (training now)":r.checkpoint?" (checkpoint testing)":""),r.run)));
+   pick.value=newest&&newest.run!==pick.auto?newest.run:runs.some(r=>r.run===was)?was:(runs[0]||{}).run;if(newest)pick.auto=newest.run;pick.sign=sign;if(pick.value!==was)fresh()}
+  if(pick.value){const run=pick.value,got=await(await fetch("/stats.json?run="+encodeURIComponent(run))).json();if(run===$("#run").value)stats=got}
+  drawStats();if(seat)drawOne();else layout()}catch(e){$("#state").textContent="The training window's program has ended. Open it again from the desktop."}setTimeout(look,3000)}
+function fresh(){stats={seats:{}};cards={};order=[];sorted=0}
+let next=null;new EventSource("/events?seat=all").onmessage=e=>{if(e.data)next=e.data};
+(function tick(){if(next){live=JSON.parse(next);next=null;if(!seat){if(Object.keys(seatsNow()).length!==order.length){drawStats();layout(true)}drawLive()}else if(!feed&&!film&&showsLive()&&live.doing)openSeat(seat)}requestAnimationFrame(tick)})();
+$("#sort").onchange=()=>{store("sort",$("#sort").value);layout(true)};$("#only").onchange=()=>layout(true);$("#turn").onclick=e=>{const b=e.currentTarget;b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");b.style.borderColor=b.getAttribute("aria-pressed")==="true"?"var(--ink)":"";layout(true)};
+$("#run").onchange=async()=>{const run=$("#run").value;fresh();const got=await(await fetch("/stats.json?run="+encodeURIComponent(run))).json();if(run!==$("#run").value)return;stats=got;drawStats();layout(true);drawLive();if(seat)route()};
+$("#back").onclick=()=>location.hash="";$("#before").onclick=()=>step(-1);$("#after").onclick=()=>step(1);addEventListener("hashchange",route);addEventListener("resize",()=>{if(seat)drawOne()});
+/* --- a whole fight at normal speed --- */
+let film=null,filmSeat=null;
+function rest(text){film=null;$("#deck").hidden=true;$("#stage").hidden=true;$("#ask").hidden=false;$("#ask").disabled=false;$("#ask").textContent="Watch a fight";if(text)$("#story").textContent=text;document.documentElement.style.removeProperty("--pace")}
+$("#ask").onclick=async()=>{const key=seat,b=$("#ask");b.disabled=true;b.textContent="Recording…";$("#story").textContent="Waiting for the next whole fight of this character. This takes a few seconds, longer if something else plays this side.";let got;
+ try{got=await(await fetch("/replay.json?seat="+key)).json()}catch(e){got={problem:"The training window's program did not answer. Try again."}}
+ if(key!==seat)return;if(got.problem){rest(got.problem);return}
+ film={...got,at:0,shown:-1,going:true,last:performance.now()};b.hidden=true;$("#deck").hidden=false;$("#stage").hidden=false;$("#at").max=got.steps.length-1;$("#play").textContent="Pause";document.documentElement.style.setProperty("--pace","60ms");
+ $("#story").textContent=`${got.names[0]} against ${who(got.against)} as ${got.names[1]}. ${got.won==null?"Nobody won":got.won?"The network won":"The network lost"} this one`;$("#paused").hidden=true;inside.e.hidden=false;inside.e.classList.remove("off")};
+$("#play").onclick=()=>{if(!film)return;if(film.at>=film.steps.length-1){film.at=0;film.going=true}else film.going=!film.going;$("#play").textContent=film.going?"Pause":"Play"};
+$("#at").oninput=e=>{if(!film)return;film.at=+e.target.value;film.going=false;$("#play").textContent="Play"};
+$("#livebutton").onclick=()=>{rest("Records the next whole fight this network plays here, then shows it with the network working along");inside.line.length=0};
+const tint={Attack:"#e5a14f",Throw:"#e5a14f","Shield counter":"#e5a14f",Heat:"#e5a14f",Hit:"#e5695e","Knocked down":"#e5695e",Blocking:"#4fb06d",Shield:"#4fb06d"};
+function stage(f){const c=$("#stage"),r=c.getBoundingClientRect(),d=devicePixelRatio||1,W=r.width,H=r.height;if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}const g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+ if(!f.span){const xs=f.steps.flatMap(s=>s.bodies.map(b=>b[0])),a=Math.min(...xs),b=Math.max(...xs),wide=Math.max(b-a,150000);f.span=[(a+b)/2-wide/2-15000,wide+30000]}
+ const i=Math.floor(f.at),one=f.steps[i],two=f.steps[Math.min(i+1,f.steps.length-1)],part=f.at-i,scale=Math.min(W/f.span[1],(H-92)/75000),left=(W-f.span[1]*scale)/2,ground=H-12;
+ g.font='12px system-ui,"Segoe UI",sans-serif';g.strokeStyle="#474747";g.beginPath();g.moveTo(0,ground+.5);g.lineTo(W,ground+.5);g.stroke();
+ for(const p of [0,1]){const w=W/2-16,x0=p?W/2+16:0,l=one.lives[p];g.fillStyle="#262626";g.fillRect(x0,18,w,7);g.fillStyle=p?"#9c9c9c":"#efefef";g.fillRect(p?x0+w*(1-l):x0,18,w*l,7);g.textAlign=p?"right":"left";g.fillStyle="#efefef";g.fillText(`${f.names[p]} ${pct(l)}`,p?W:0,12)}
+ for(const p of [1,0]){const a=one.bodies[p],b=two.bodies[p],jump=Math.abs(b[0]-a[0])>60000,mix=k=>jump?a[k]:a[k]+(b[k]-a[k])*part,x=left+(mix(0)-f.span[0])*scale,y=ground-Math.max(0,mix(1))*scale,low=a[2]==="Knocked down",w=low?44:20,h=low?16:48;
+  g.fillStyle=p?"#9c9c9c":"#338ced";g.beginPath();g.roundRect(x-w/2,y-h,w,h,4);g.fill();const col=tint[a[2]];if(col){g.strokeStyle=col;g.lineWidth=3;g.stroke();g.lineWidth=1}
+  g.textAlign="center";const tx=Math.max(36,Math.min(W-36,x)),lift=p&&Math.abs(one.bodies[0][0]-one.bodies[1][0])*scale<90?15:0;g.fillStyle="#efefef";if(a[2])g.fillText(a[2],tx,Math.max(40,y-h-7-lift))}}
+(function roll(now){if(film&&seat){const f=film,step=Math.min(1.5,(now-f.last)/1000);f.last=now;if(f.going){f.at=Math.min(f.steps.length-1,f.at+step/f.pace*+$("#speed").value);$("#at").value=Math.floor(f.at);if(f.at>=f.steps.length-1){f.going=false;$("#play").textContent="Play again"}}
+  const i=Math.floor(f.at);if(i!==f.shown){const s=f.steps[i];if(i!==f.shown+1)inside.line=f.steps.slice(Math.max(0,i-299),i).map(s=>s.value);f.shown=i;show1({...s,kinds:f.kinds});$("#when").textContent=`${(i*f.pace).toFixed(1)} of ${((f.steps.length-1)*f.pace).toFixed(1)} s`}stage(f)}requestAnimationFrame(roll)})(performance.now());
+
+const side=$("#all");for(const k of ["shared","card","doing","won","improved","lead","swinging","fights","time","replay","line","kinds","who","depends","first","second","press","value","direction","noticed"])$("dl",side).append(make("dt","",INFO[k][0]),make("dd","",INFO[k][1]));
+$("#what").onclick=()=>{side.hidden=false;$("#shut").focus()};$("#shut").onclick=()=>{side.hidden=true;$("#what").focus()};addEventListener("keydown",e=>{if(e.key==="Escape"&&!side.hidden)$("#shut").click()});
+addInfo(document.body);look().then(route);
+</script></body></html>
