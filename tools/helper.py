@@ -146,6 +146,8 @@ def main():
     parser.add_argument("--copies", type=int, default=saved.get("copies", 4), help="copies of the game here (~850 MB and a core each)")
     parser.add_argument("--hours", type=float, default=saved.get("hours", 2.0), help="before the next rotation")
     parser.add_argument("--idle", type=int, default=saved.get("idle", 0), help="open copies only after this many seconds without mouse or keyboard")
+    parser.add_argument("--slow", type=float, default=saved.get("slow", 2.0),
+                        help="waits between menu keys, times the training PC's (more if menus go wrong while opening)")
     parser.add_argument("--online-ok", action="store_true", help="this PC uses another Steam account than the trainer's")
     args = parser.parse_args()
     if not args.online_ok and steam_offline() is not True:
@@ -154,7 +156,8 @@ def main():
     if not args.trainer or not args.key:
         parser.error("give --trainer and --key once (they are remembered)")
     SAVED.parent.mkdir(parents=True, exist_ok=True)
-    SAVED.write_text(json.dumps({name: getattr(args, name) for name in ("trainer", "key", "copies", "hours", "idle")}, indent=1))
+    SAVED.write_text(json.dumps({name: getattr(args, name) for name in ("trainer", "key", "copies", "hours", "idle", "slow")}, indent=1))
+    os.environ["MB_SLOW"] = str(args.slow)         # for opening the copies (tools/enter_match.py)
     STOP.unlink(missing_ok=True)
     muted = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "keep_muted.ps1"),
                               str(ROOT / "runs" / "helper-muted.log")], creationflags=HIDDEN,

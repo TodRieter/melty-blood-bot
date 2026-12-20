@@ -12,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -273,6 +274,13 @@ class Hub:
                 "profiles": profiles.listed(self.profiles), "default_profile": profiles.default_name()}
 
     # --- what the buttons do. Each returns a sentence for the page, or raises ValueError with what is wrong ---
+
+    def do_step_aside(self):
+        """A newer Melty Bot asks the program behind an old window to end, so it can take its place. Only when out of date."""
+        if not updated():
+            raise ValueError("This program is up to date.")
+        threading.Timer(0.5, os._exit, (0,)).start()
+        return "ending"
 
     def act(self, ask):
         do = ask.pop("do")
@@ -544,7 +552,7 @@ def serve(hub, port=PORT):
         def log_message(self, *_):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Page)
+    server = Server(("127.0.0.1", port), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -562,20 +570,58 @@ def window(port=PORT):
                       "--no-default-browser-check", "--guest", "--disable-extensions", "--disable-sync"])
 
 
+class Server(http.server.ThreadingHTTPServer):
+    """Only one program may listen here. Windows otherwise lets a second one share the address, and the window
+    would keep talking to an old program (2026-12-19: three were listening at once)."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def replace_old(port):
+    """The program behind the window runs older code than these files: ask it to end, and wait until it has."""
+    import urllib.request
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with urllib.request.urlopen(base + "/state.json", timeout=10) as answer:
+            if not json.loads(answer.read()).get("updated"):
+                return False
+        request = urllib.request.Request(base + "/act", json.dumps({"do": "step_aside"}).encode(),
+                                         {"Content-Type": "application/json"})
+        urllib.request.urlopen(request, timeout=10).read()
+    except (OSError, ValueError):
+        return False
+    for _ in range(40):
+        time.sleep(0.5)
+        try:
+            Server(("127.0.0.1", port), http.server.BaseHTTPRequestHandler).server_close()
+            return True
+        except OSError:
+            pass
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-window", action="store_true")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
-    try:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), http.server.BaseHTTPRequestHandler)
-        server.server_close()               # free: this one is the program behind the window
-        hub = Hub()
-        serve(hub, args.port)
-    except OSError:                             # it runs already: only the window
-        if not args.no_window:
-            window(args.port)
-        return
+    for attempt in (1, 2):
+        try:
+            server = Server(("127.0.0.1", args.port), http.server.BaseHTTPRequestHandler)
+            server.server_close()               # free: this one is the program behind the window
+            hub = Hub()
+            serve(hub, args.port)
+            break
+        except OSError:                         # it runs already: only the window, unless it runs older code
+            if attempt == 1 and replace_old(args.port):
+                continue
+            if not args.no_window:
+                window(args.port)
+            return
     if not args.no_window:
         window(args.port)
     while time.time() - hub.asked < IDLE:

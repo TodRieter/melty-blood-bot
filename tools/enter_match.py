@@ -5,6 +5,7 @@
 Ask the user first. Keys: WASD to move, J to confirm. The sequence worked on 2026-12-14.
 It stops if another window comes to the front. The copy is muted as soon as it opens its sound. Prints the process id.
 """
+import os
 import pathlib
 import subprocess
 import sys
@@ -16,6 +17,9 @@ import screen
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import mbenv
+
+# A slower PC (MB_SLOW=2: every wait twice as long) needs more time for each screen to appear before its keys.
+SLOW = float(os.environ.get("MB_SLOW", "1"))
 
 STEPS = ("w20 j w7 j w4 "                       # logos, title, main menu
          "s w1 j w1.5 s w1 j w6 "               # Versus, Vs CPU, game settings
@@ -97,7 +101,7 @@ def enter(one, two):
         if word == "photo":                     # to check the settings afterwards
             screen.picture(window, pathlib.Path(__file__).resolve().parents[1] / "runs" / f"settings-{one}-{two}.png")
         elif word[0] == "w" and len(word) > 1:
-            time.sleep(float(word[1:]))
+            time.sleep(float(word[1:]) * SLOW)
         else:
             screen.press(window, word)
     # Stop the match at its first frame, so it does not play out against the CPU while other copies start.
