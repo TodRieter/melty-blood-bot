@@ -32,6 +32,15 @@ POOL, POOL_SIZE, POOL_BYTES, POOL_KIND = 0xCCE700, 2000, 0x868, 0x9D926C
 DAMAGE = pathlib.Path(__file__).resolve().parents[1] / "runs" / "damage"     # fights after which the pool was damaged
 REPEAT = 4                      # frames per decision, 15 decisions a second
 WINS = 2                        # rounds that win a match
+# Scoring by position (2026-12-20, "Meter value" trials): the change of (health lead + METER_VALUE * meter lead), so spending
+# meter costs what a bar is worth until it pays off and charging gains it. HEALING counts health won back (Forced Release).
+METER_VALUE, HEALING = 0.0, 0.0     # health bars a bar of meter is worth; share of healing counted. Off unless scoring says so.
+def position_won(before, after, lives_before, lives_now, full):
+    """For each side, what METER_VALUE and HEALING add for one step: meter gained (or spent, below 0) and health won back."""
+    return [HEALING * max(0, now - then) / whole + METER_VALUE * (int(after[side * WORDS + METER]) - int(before[side * WORDS + METER])) / 10000
+            for side, (then, now, whole) in enumerate(zip(lives_before, lives_now, full))]
+
+
 DEALT, TAKEN = 1.0, 1.0         # reward a full health bar dealt, penalty a full bar taken (bot/scoring.py changes them)
 KO_WIN, TIME_WIN = 1.0, 0.3     # for winning a round: a real knockout is worth more than being ahead when time is up
 MAX_DECISIONS = 900             # 60 seconds, well inside the game's own round clock
@@ -476,6 +485,9 @@ class Fight:
         lives = list(self.lives) if rounds else [self.life(0), self.life(1)]
         lost = [max(0, before - after) / full for before, after, full in zip(self.lives, lives, self.full)]
         rewards = [DEALT * lost[1] - TAKEN * lost[0], DEALT * lost[0] - TAKEN * lost[1]]
+        if (METER_VALUE or HEALING) and not rounds:     # a new round sets meter and health up again: not earned
+            won = position_won(record, self.record(), self.lives, lives, self.full)
+            rewards = [rewards[0] + won[0] - won[1], rewards[1] + won[1] - won[0]]
         self.lives = lives
         ko = min(lives) <= 0 if rounds else knocked_out(self.record())
         self.came = rounds > 0

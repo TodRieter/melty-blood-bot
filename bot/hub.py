@@ -31,6 +31,55 @@ CODE = [pathlib.Path(__file__).with_name(name) for name in ("hub.py", "hub.html"
 BEGAN = time.time()
 
 
+def last_line(file):
+    with open(file, "rb") as data:
+        data.seek(0, 2)
+        data.seek(max(0, data.tell() - 4096))
+        lines = data.read().splitlines()
+    return lines[-1].decode(errors="replace") if lines else ""
+
+
+SCORED = {}
+
+
+def scored_by(folder):
+    """How a bot's training scored it, in words: its scoring-used.json, else what its log shows was on."""
+    used, log = folder / "scoring-used.json", folder / "log.jsonl"
+    stamp = tuple(f.stat().st_mtime if f.exists() else 0 for f in (used, log))
+    if SCORED.get(folder.name, (None,))[0] == stamp:
+        return SCORED[folder.name][1]
+    weights = read_json(used, None) if used.exists() else None
+    shown = last_line(log) if log.exists() else ""
+    rules = (weights or {}).get("rules") or {"reads": '"reads_right"' in shown, "meter": '"meter_good"' in shown, "zoners": None}
+    w = {row["name"]: row["default"] for row in scoring.table(pathlib.Path("no-such-file.json"))} | (weights or {})
+    parts = [f"damage dealt {w['dealt']:g}, taken {w['taken']:g}; a win {w['ko_win']:g} by KO, {w['time_win']:g} on time"]
+    if w.get("meter_value"):
+        parts.append(f"a bar of meter worth {w['meter_value']:g}")
+    if w.get("healing"):
+        parts.append(f"healing {w['healing']:g}")
+    if rules.get("reads"):
+        parts.append(f"reads {w['reads']:g}" + (f" fading over {w['reads_fade']:g}M decisions" if w.get("reads_fade") else "")
+                     + f", keeping them stuck {w['pressure']:g}")
+    if rules.get("meter"):
+        parts.append(f"meter and Forced Release {w['meter']:g}, hit while moon charging {w['moon']:g}")
+    if rules.get("zoners"):
+        parts.append(f"zoner practice {w['zoners']:g}")
+    text = "; ".join(parts) + ("" if weights else " (trained before the Scoring card: the weights of then)")
+    SCORED[folder.name] = (stamp, text)
+    return text
+
+
+def trial_results():
+    """The newest finished scoring trials (bot/trials.py), newest first."""
+    out = []
+    for file in sorted(RUNS.glob("trial-*/results.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:3]:
+        try:
+            out.append({"folder": file.parent.name, **json.loads(file.read_text())})
+        except (OSError, ValueError):
+            pass
+    return out
+
+
 def helping():
     """Other PCs: the switch, how to reach this PC, and who helps the trainings that run now."""
     on = helpers.SWITCH.exists()
@@ -143,7 +192,7 @@ class Bots:
                         "notes": note.read_text(encoding="utf-8") if note.exists() else "", "changed": file.stat().st_mtime,
                         "plays": plays, "training": folder.name in training, "results": self.results(folder),
                         "you": folder.name == "you", **{k: v for k, v in info.items() if k != "stamp"},
-                        "rating": rating(ratings, folder.name, file.name == "best.pt")})
+                        "rating": rating(ratings, folder.name, file.name == "best.pt"), "scoring": scored_by(folder)})
             if out[-1].get("decisions") is not None:
                 out[-1]["decisions"] += before(folder.name)
         newest = sorted(out, key=lambda bot: -bot["changed"])[:4]
@@ -264,7 +313,7 @@ class Hub:
         names = read_json(self.runs / "bots.json", {})
         current = (self.runs / "current.txt").read_text().strip() if (self.runs / "current.txt").exists() else ""
         titles = {bot["folder"]: bot["title"] for bot in self.listing}
-        return {"time": time.time(), "updated": updated(), "scoring": scoring.table(), "helpers": helping(), "training": self.training, "queue": runner.jobs(), "runner": bool(runner.running(lines=lines)),
+        return {"time": time.time(), "updated": updated(), "scoring": scoring.table(), "helpers": helping(), "trials": trial_results(), "training": self.training, "queue": runner.jobs(), "runner": bool(runner.running(lines=lines)),
                 "log": tail(runner.LOG, 30), "copies": [{"pid": pid, "pair": [trainer.NAMES[trainer.same(a)], trainer.NAMES[trainer.same(b)]]}
                                                          for pid, a, b in trainer.listed()],
                 "playing": playing(lines), "bots": self.listing, "listed": self.listed,
@@ -381,6 +430,34 @@ class Hub:
         (self.folder(bot) / "notes.txt").write_text(str(text)[:4000], encoding="utf-8")
         self.listing = self.bots.all({row["folder"] for row in self.training})
         return "Note saved."
+
+    def do_trial_add(self, pairs, start, variants, decisions=3, matches=100, gpu=True, reads=True, shots=True):
+        """A scoring trial (bot/trials.py) at the end of the queue."""
+        from . import trials
+        variants = [key for key in variants if key in trials.VARIANTS]
+        pairs = [[one, two] for one, two in pairs if one in trainer.NAMES and two in trainer.NAMES]
+        if len(variants) < 2:
+            raise ValueError("Pick at least two ways of scoring to compare.")
+        if not pairs or not start:
+            raise ValueError("Pick the matchups and the bot to start from in the form above.")
+        if len(pairs) * len(variants) > trainer.MOST:
+            raise ValueError(f"Every way of scoring needs its own copy of each matchup: at most {trainer.MOST // len(variants)} "
+                             f"matchups for {len(variants)} ways.")
+        play.choose(folder=self.folder(start))
+        decisions, matches = float(decisions), int(matches)
+        if not 0.5 <= decisions <= 20 or not 20 <= matches <= 400:
+            raise ValueError("0.5 to 20 million decisions, 20 to 400 matches.")
+        rows, folder = runner.jobs(), time.strftime("trial-%m%d-%H%M%S")
+        name = "Scoring trial: " + " vs ".join(variants) + f", from {trainer.title(self.folder(start))}"
+        rows.append({"id": folder, "folder": folder, "kind": "trial", "title": name, "pairs": pairs, "minutes": UNTIL_STOPPED,
+                     "start": start, "memory": True, "rivals": True, "throws": False, "give": False, "gpu": bool(gpu),
+                     "reads": bool(reads), "shots": bool(shots), "variants": variants, "decisions": int(decisions * 1e6),
+                     "matches": matches, "state": "waiting", "added": time.time(), "note": ""})
+        runner.save(rows)
+        if not runner.running():
+            subprocess.Popen([trainer.PYTHON, "-m", "bot.runner"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdin=subprocess.DEVNULL, creationflags=trainer.HIDDEN | 0x00000200)
+        return f"Added: {name}. It starts when no other training runs."
 
     def do_queue_add(self, pairs, minutes, start="", memory=False, rivals=True, throws=False, title="", give=True, gpu=False,
                      reads=False, shots=False, until=False):

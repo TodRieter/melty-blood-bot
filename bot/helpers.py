@@ -136,7 +136,7 @@ class Door:
             if status != "ok":
                 raise RuntimeError(names)
             self.crew.welcome(connection, f"{names} [{machine}]", pair(one, two))
-        except (EOFError, OSError, RuntimeError, ValueError):
+        except Exception:          # anything at all: that helper is let go, the training goes on
             try:
                 connection.close()
             except OSError:

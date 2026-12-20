@@ -60,6 +60,7 @@ DIFFERENT = {"scripts": 0.02, "strings": 0.03, "cpu": 0.14, "punisher": 0.15, "b
 STRETCH = 128           # decisions (8.5 s) it learns through in one piece. What it remembers lasts longer: every piece begins with
                         # the memory it really had then
 TOGETHER = 2048         # decisions in a batch then. Fewer, larger batches: one stretch after the other is slow, side by side is not
+READS_FADE = 0.0         # millions of decisions until the reads bonus is gone (bot/scoring.py), 0: never
 GUESS = 0.1             # how much foreseeing what the opponent begins next counts in what it learns
 NEW_BUTTON = -3.0       # where choices a network does not know yet begin (2026-12-18, held moves: -5 left them at 0.2% in all)
 DANGER_COST = 0.1       # with the danger head (train --danger): how much foreseeing an attack reaching it counts
@@ -682,7 +683,7 @@ def work(pipe, pid, seed, options, number=0, run=None, weights=None):
     """One process per copy of the game. Does what the trainer asks until told to close."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     if weights is None:
-        scoring.apply()             # a fresh process: the window's weights again
+        scoring.apply(os.environ.get("MB_SCORING") or None)    # a fresh process: the run's weights again
     else:
         scoring.put(weights)        # a helper on another PC: the trainer's weights
     game = None
@@ -694,6 +695,7 @@ def work(pipe, pid, seed, options, number=0, run=None, weights=None):
             game.env.load(fight.START)
         rng = np.random.default_rng(seed)
         collector, pool = Collector(game, rng), []
+        reads_kappa = read_score.KAPPA      # the full reads bonus, before any fading
         if run:
             collector.pulse = pulse.Pulse(run.name, number, game.characters, game.names, folder=run)
         names = [f"{name} (#{number})" for name, number in zip(game.names, game.characters)]
@@ -745,6 +747,9 @@ def work(pipe, pid, seed, options, number=0, run=None, weights=None):
             elif name == "stage":
                 collector.stage, = details
                 answer = None
+            elif name == "fade":            # the reads bonus, faded (READS_FADE)
+                read_score.KAPPA = reads_kappa * details[0]
+                answer = None
             elif name == "anchor":
                 collector.anchors.append(Fast(details[0]))
                 answer = None
@@ -794,7 +799,7 @@ class Crew:
             self.workers.append(worker)
         self.local, self.dead, self.ready, self.lock = len(self.pipes), set(), [], threading.Lock()
         self.options, self.seed, self.schedule = options, seed, None
-        self.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None}
+        self.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None, "fade": None}
         self.matchups = self.answers(self.pipes)            # the trainer's own copies (tests and checkpoints use these)
         self.names, self.pairs = list(self.matchups), helpers.local_pairs(pids)
         self.got_names = list(self.names)
@@ -813,12 +818,12 @@ class Crew:
             self.kinds["anchor"].append(message[1])
         elif kind == "rival":
             self.kinds["rival"][message[1]] = message
-        elif kind == "stage":
-            self.kinds["stage"] = message
+        elif kind in ("stage", "fade"):
+            self.kinds[kind] = message
 
     def replay(self):
         out = [("pool", None, state) for state in self.kinds["pool"]] + [("anchor", state) for state in self.kinds["anchor"]]
-        out += list(self.kinds["rival"].values()) + ([self.kinds["stage"]] if self.kinds["stage"] else [])
+        out += list(self.kinds["rival"].values()) + [self.kinds[kind] for kind in ("stage", "fade") if self.kinds[kind]]
         return out
 
     def welcome(self, connection, name, pair):
@@ -1038,6 +1043,8 @@ def main():
     parser.add_argument("--minutes", type=float, default=60)
     parser.add_argument("--decisions", type=int, default=0, help="also stop once the run has learned from this many in all")
     parser.add_argument("--device", default="cpu", help="where it learns: cpu, or cuda for the graphics card (AMD's torch for ROCm too)")
+    parser.add_argument("--scoring", type=pathlib.Path, help="this run's scoring weights (as runs/scoring.json); trials use it")
+    parser.add_argument("--alone", action="store_true", help="no helpers even with runs/helpers-on (trials run several at once)")
     parser.add_argument("--helpers", action="store_true", help="let other PCs help (tools/helper.py); also with runs/helpers-on")
     parser.add_argument("--overlap", action="store_true",
                         help="the copies play the next batch while the trainer learns from the last (one update behind)")
@@ -1081,8 +1088,12 @@ def main():
     args.folder.mkdir(parents=True, exist_ok=True)
     (args.folder / "stop").unlink(missing_ok=True)
     # The weights set in the Melty Bot window (bot/scoring.py); the game processes apply them too.
-    (args.folder / "scoring-used.json").write_text(json.dumps(scoring.apply(), indent=1))
-    if helpers.SWITCH.exists():
+    if args.scoring:
+        os.environ["MB_SCORING"] = str(args.scoring.resolve())     # the copies' processes use the same weights
+    # The weights, and which of the extra scores this run turns on (Melty Bot's Bots page shows them)
+    rules = {"reads": args.reads, "meter": args.meter, "zoning": args.zoning, "zoners": args.zoners, "danger": args.danger}
+    (args.folder / "scoring-used.json").write_text(json.dumps({**scoring.apply(args.scoring), "rules": rules}, indent=1))
+    if helpers.SWITCH.exists() and not args.alone:
         args.helpers = True
     if (args.folder / "overlap").exists():
         args.overlap = True         # the user, 2026-12-18 22:40: the copies keep playing while it learns (twin_chain adds no flag)
@@ -1222,6 +1233,10 @@ def main():
             start = time.time()
             # More copies give more fights per update, with the same time spent waiting.
             def collect():
+                if READS_FADE:
+                    faded = round(max(0.0, 1 - progress["decisions"] / (READS_FADE * 1e6)), 2)
+                    if faded != (crew.kinds["fade"] or (None, None))[1]:     # only when it changes
+                        crew.ask("fade", faded)
                 if args.rivals:
                     crew.ask("stage", 1.0 if args.start else min(1.0, (already + time.time() - began) / RAMP))
                 crew.send("collect", plain(policy.state_dict()), max(HORIZON // args.games, 2048), args.practice,

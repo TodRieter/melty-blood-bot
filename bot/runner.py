@@ -16,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNS = ROOT / "runs"
 QUEUE, LOG, STOP, LOCK = (RUNS / name for name in ("queue.json", "queue.log", "queue.stop", "runner.pid"))
 FIELDS = ("pairs", "minutes", "throws", "start", "memory", "rivals", "title", "give", "gpu", "reads", "shots")
+TRIAL_FIELDS = FIELDS + ("variants", "decisions", "matches")     # a scoring trial (bot/trials.py)
 
 
 def jobs(file=None):
@@ -90,7 +91,11 @@ def main(make=trainer.Job, wait=60, others=trainer.others):
             row = waiting[0]
             change(row["id"], state="running", began=time.time(), note="")
             say(f"Starting: {row['title']}")
-            job = make(**{key: row[key] for key in FIELDS if key in row}, say=say, folder=row["folder"])
+            if row.get("kind") == "trial":
+                from .trials import Trial
+                job = Trial(**{key: row[key] for key in TRIAL_FIELDS if key in row}, say=say, folder=row["folder"])
+            else:
+                job = make(**{key: row[key] for key in FIELDS if key in row}, say=say, folder=row["folder"])
             done = [False]
 
             def stopper():

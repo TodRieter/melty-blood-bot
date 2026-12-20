@@ -20,6 +20,13 @@ WEIGHTS = [
      "Reward for each full health bar of damage it deals."),
     ("taken", "Scoring", "Damage taken", "bot.fight", "TAKEN", 1.0, 5.0,
      "Penalty for each full health bar of damage it takes."),
+    ("meter_value", "Scoring", "Worth of a bar of meter", "bot.fight", "METER_VALUE", 0.0, 1.0,
+     "Health bars one bar of meter is worth, both ways: spending costs it until the move pays off, charging gains it. "
+     "0 = off. With it on, Meter and Forced Release and Hit while moon charging are usually off."),
+    ("healing", "Scoring", "Health won back", "bot.fight", "HEALING", 0.0, 2.0,
+     "How much health won back (Forced Release) counts, like damage. 0 = off."),
+    ("reads_fade", "Scoring", "Reads bonus fades out over", "bot.train", "READS_FADE", 0.0, 200.0,
+     "Millions of decisions of this training until the Reads bonus is gone. 0 = it never fades."),
     ("reads", "Scoring", "Reads", "bot.read_score", "KAPPA", 0.5, 2.0,
      "Bonus for a right read that pays off, penalty for a wrong one that gets punished, as a share of what the exchange was worth."),
     ("pressure", "Scoring", "Keeping them stuck", "bot.read_score", "ADVANTAGE", 0.05, 1.0,

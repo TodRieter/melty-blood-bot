@@ -147,6 +147,12 @@ dialog{background:var(--card);color:var(--ink);border:1px solid #3a3a3a;border-r
   <details><summary>What the queue said</summary><div class="log" id="q-log"></div></details></div>
  <div class="card"><div class="row spread"><div><h3>Scoring</h3><p class="soft small">How training rewards and punishes what a bot does, and how it practises. Changes count from the next training that starts, and from the next stretch of the checkpoint loop. A training that is running keeps the weights it began with. Unticked is off.</p></div>
   <div class="row"><button class="link" id="s-reset">Back to the defaults</button><button class="b main" id="s-save">Save</button></div></div><div class="weights" id="s-list"></div></div>
+ <div class="card"><div class="row spread"><div><h3>Scoring trials</h3><p class="soft small">Several ways of scoring, trained side by side from the bot under Start from, on the matchups above, for the same number of decisions. Each way gets its own copy of every matchup (so 4 matchups at most for 2 ways). Then each one, and the bot they started from, plays the same matches against habits2, the zoner and you. Judged by those wins only. It uses the graphics card, reads and projectile settings above.</p></div>
+  <div class="row"><button class="b main" id="x-go">Queue a trial</button></div></div>
+  <div class="row"><label class="check"><input type="checkbox" class="x-v" value="today" checked><span><b>Today's scoring</b>The Scoring card, with the meter, Forced Release and moon charge rules</span></label>
+  <label class="check"><input type="checkbox" class="x-v" value="meter_value" checked><span><b>Meter value</b>Position = health lead + 0.15 x meter lead; healing counts; reads bonus fades over 20M</span></label></div>
+  <div class="row"><label class="f">Million decisions each<input id="x-dec" type="number" value="3" min="0.5" max="20" step="0.5"></label><label class="f">Matches against each opponent<input id="x-mat" type="number" value="100" min="20" max="400" step="10"></label></div>
+  <div class="small" id="x-results"></div></div>
  <div class="card"><div class="row spread"><div><h3>Other PCs</h3><p class="soft small">Another PC on your home network can play fights for the training that runs here: one bot learns from both. It opens the matchups with the fewest decisions trained, and switches every few hours. Counts from the next training that starts.</p></div>
   <div class="row"><button class="link" id="h-setup" hidden>Make the laptop's setup file</button><button class="b main" id="h-toggle">Let other PCs help</button></div></div><div class="small" id="h-info"></div></div>
  <div class="card"><div class="row spread"><div><h3>Training copies of the game</h3><p class="soft small" id="c-list"></p></div><button class="b danger" id="c-close">Close them</button></div></div>
@@ -272,7 +278,7 @@ $("#t-go").onclick=e=>act({do:"queue-add",pairs:pairs(),minutes:$("#t-minutes").
 $("#q-clear").onclick=e=>act({do:"queue-clear"},e.target);
 $("#c-close").onclick=e=>confirm("Close all training copies of the game? The next training opens its matchups again.")&&act({do:"close-copies"},e.target);
 let queueSeen="";
-function drawTrain(){if(S.scoring)drawScoring();if(S.helpers)drawHelpers();const fine=S.bots.filter(b=>b.fits&&!b.you);options($("#t-start"),fine,firstFill&&S.settings.train?S.settings.train.start:"",["A new bot, from nothing",""]);
+function drawTrain(){if(S.scoring)drawScoring();if(S.helpers)drawHelpers();if(S.trials)drawTrials();const fine=S.bots.filter(b=>b.fits&&!b.you);options($("#t-start"),fine,firstFill&&S.settings.train?S.settings.train.start:"",["A new bot, from nothing",""]);
  if(firstFill){const t=S.settings.train||{};for(const [one,two] of (t.pairs||S.copies.map(c=>{const k=Object.fromEntries(S.matchups.map(([a,b])=>[b,a]));return[k[c.pair[0]],k[c.pair[1]]]})))pairRow(one,two);if(!pairs().length)pairRow();
   if(t.minutes)$("#t-minutes").value=t.minutes;if(t.memory!=null)$("#t-memory").checked=t.memory;if(t.rivals!=null)$("#t-rivals").checked=t.rivals;if(t.give!=null)$("#t-give").checked=t.give;for(const k of ["gpu","reads","shots"])if(t[k]!=null)$("#t-"+k).checked=t[k];trainOptions()}
  pairsChanged();untilText();
@@ -294,6 +300,12 @@ function drawHelpers(){const h=S.helpers,box=$("#h-info");$("#h-setup").hidden=!
  const lines=h.on?["Easiest: Make the laptop's setup file, copy it to the laptop and double-click it there. Or by hand, in the bot's folder on the other PC:","py -3.13 tools/helper.py --trainer "+(h.addresses[0]||"<this PC's address>")+" --key "+h.key,
   (h.addresses.length>1?"This PC's addresses: "+h.addresses.join(" or ")+". ":"")+(h.joined.length?"Helping now: "+h.joined.join(", "):"No helper is connected.")]:["Off."];
  const key=lines.join("|");if(box.dataset.key===key)return;box.dataset.key=key;box.replaceChildren(...lines.map((t,i)=>{const d=document.createElement(i==1?"code":"div");d.textContent=t;d.style.display="block";return d}))}
+function drawTrials(){const box=$("#x-results"),key=JSON.stringify(S.trials);if(box.dataset.key===key)return;box.dataset.key=key;
+ const out=[];for(const t of S.trials){const h=document.createElement("b");h.textContent=`${t.folder}: ${(t.decisions/1e6).toFixed(1)}M decisions each, ${t.pairs.map(p=>p.join(" vs ")).join(", ")}`;h.style.display="block";h.style.marginTop="8px";out.push(h);
+  for(const [k,rows] of Object.entries(t.won||{})){const d=document.createElement("div");const all=Object.values(rows);const mean=all.reduce((a,r)=>a+r[0],0)/Math.max(all.length,1);
+   d.textContent=`${t.variants[k]||k}: ${(mean*100).toFixed(0)}% on average · `+Object.entries(rows).map(([o,r])=>`vs ${o} ${(r[0]*100).toFixed(0)}% (±${(r[1]*100).toFixed(0)}, ${r[2]} matches)`).join(" · ");out.push(d)}}
+ if(!out.length){const d=document.createElement("div");d.textContent="No trial has finished yet.";out.push(d)}box.replaceChildren(...out)}
+$("#x-go").onclick=e=>act({do:"trial_add",pairs:pairs(),start:$("#t-start").value,variants:[...document.querySelectorAll(".x-v:checked")].map(c=>c.value),decisions:$("#x-dec").value,matches:$("#x-mat").value,gpu:$("#t-gpu").checked,reads:$("#t-reads").checked,shots:$("#t-shots").checked},e.target);
 $("#h-toggle").onclick=e=>act({do:"helpers",on:!S.helpers.on},e.target);
 $("#h-setup").onclick=e=>act({do:"helper_setup"},e.target);
 function drawScoring(){const key=JSON.stringify(S.scoring);if(key===weightsSeen||document.activeElement?.closest?.("#s-list"))return;weightsSeen=key;
@@ -316,7 +328,7 @@ function drawBots(){if(!S.listed){$("#b-list").replaceChildren(make("p","empty",
   const now=b.training&&S.training.find(t=>t.folder===b.folder);
   if(b.plays.length)t.append(make("span","badge live",b.plays.length===S.characters.length?"plays every character":"plays "+b.plays.map(n=>names[n]).join(", ")));
   if(!b.fits)t.append(make("span","badge old","from before the new moves: cannot play"));if(b.you)t.append(make("span","badge","learned from your saved rounds"));
-  c.append(t,...(now&&speedLine(now)?[make("p","",speedLine(now))]:[]),make("p","soft small",`Folder ${b.folder} · changed ${ago(b.changed)}${meta(b)}${b.minutes?" · trained "+hm(b.minutes)+" in its last run":""}`));
+  c.append(t,...(now&&speedLine(now)?[make("p","",speedLine(now))]:[]),...(b.scoring?[make("p","small","Scored by: "+b.scoring)]:[]),make("p","soft small",`Folder ${b.folder} · changed ${ago(b.changed)}${meta(b)}${b.minutes?" · trained "+hm(b.minutes)+" in its last run":""}`));
   const st=make("div","stats");for(const r of Object.values(b.results)){const d=make("div");d.append(make("b","",pct(r.won)),make("span","",`against ${r.name}, ${r.fights} fights`));st.append(d)}
   if(st.childElementCount)c.append(st,make("p","soft small","Win rates in its training, its last fights against each."));
   const acts=make("div","row");acts.style.marginTop="12px";

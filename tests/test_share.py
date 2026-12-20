@@ -28,7 +28,7 @@ class ShareTests(unittest.TestCase):
             crew.pipes.append(ours)
             self.threads.append(thread)
         crew.local, crew.dead, crew.ready, crew.lock, crew.schedule = len(crew.pipes), set(), [], threading.Lock(), None
-        crew.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None}
+        crew.kinds = {"pool": [], "anchor": [], "rival": {}, "stage": None, "fade": None}
         crew.names, crew.pairs = [f"game {at}" for at in range(len(crew.pipes))], ["?"] * len(crew.pipes)
         return crew
 
