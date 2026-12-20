@@ -30,7 +30,7 @@ class WeightTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 file = pathlib.Path(folder) / "scoring.json"
                 file.write_text(json.dumps(trials.weights("meter_value", card=pathlib.Path("no-such-file.json"))))
-                used = scoring.apply(file)
+                used = scoring.apply(str(file))                    # as the copies' processes get it (MB_SCORING)
                 self.assertEqual((fight.METER_VALUE, fight.HEALING, used["meter"], used["reads_fade"]), (0.15, 1.0, 0.0, 20.0))
         finally:
             scoring.apply(pathlib.Path("no-such-file.json"))

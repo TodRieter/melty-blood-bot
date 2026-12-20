@@ -51,7 +51,7 @@ NAMES = [row[0] for row in WEIGHTS]
 
 def saved(file=None):
     try:
-        data = json.loads((file or FILE).read_text())
+        data = json.loads(pathlib.Path(file or FILE).read_text())     # a path, or its text (MB_SCORING)
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
