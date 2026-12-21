@@ -36,7 +36,7 @@ import mbenv
 import peek
 from . import adapt, fight, match_list, profiles, reads, recorder
 from . import levels as strength
-from .model import Fast
+from .model import Fast, load
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 GAME = r"e:\meltyblood-bot\mbtl.exe"
@@ -407,7 +407,7 @@ def choose(runs=ROOT / "runs", folder=None):
     folder = pathlib.Path(folder)
     for name in ("best.pt", "latest.pt"):
         if (folder / name).exists():
-            found = torch.load(folder / name, weights_only=False).get("obs")
+            found = load(folder / name).get("obs")
             if found != fight.OBS:
                 raise SystemExit(f"the bot in {folder} was trained before the new moves and no longer fits. "
                                  "Grow it with bot.grow_moves, or name another folder in runs/current.txt.")
@@ -449,7 +449,7 @@ class Live:
             saved = latest.stat().st_mtime
             if not 1 <= time.time() - saved <= SAFE or (live.exists() and live.stat().st_mtime >= saved):
                 continue
-            found = torch.load(io.BytesIO(latest.read_bytes()), weights_only=False)
+            found = load(io.BytesIO(latest.read_bytes()))
             part = folder / "live.part"
             torch.save({"policy": found["policy"], "obs": found["obs"]}, part)
             os.utime(part, (saved, saved))
@@ -476,7 +476,7 @@ class Live:
         if key not in self.loaded:
             if len(self.loaded) > 3:
                 self.loaded.clear()
-            self.loaded[key] = torch.load(path, weights_only=False)["policy"]
+            self.loaded[key] = load(path)["policy"]
         return self.loaded[key], path
 
 

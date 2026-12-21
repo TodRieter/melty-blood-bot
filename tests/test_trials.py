@@ -162,3 +162,24 @@ class LoopTests(unittest.TestCase):
             self.assertEqual(trained, [["2a", "2b"], ["3a", "3b"]])            # generation 1 is not trained again
             family = json.loads((runs / "trial-9" / "family.json").read_text())
             self.assertEqual(family["members"][2]["parent"], "1b")              # meter value won generation 1
+
+
+class LoadTests(unittest.TestCase):
+    def test_our_loader_gives_the_same_as_torch_and_falls_back(self):
+        import torch
+        from bot.model import load
+        saved = {"policy": {"w": torch.ones(3)}, "scale": (np.zeros(2, np.float32), np.ones(2)), "pool": [np.arange(3)], "obs": 7}
+        with tempfile.TemporaryDirectory() as folder:
+            file = pathlib.Path(folder) / "x.pt"
+            torch.save(saved, file)
+            got = load(file)
+            self.assertTrue(torch.equal(got["policy"]["w"], saved["policy"]["w"]))
+            self.assertEqual(got["scale"][0].dtype, np.float32)
+            self.assertEqual(got["pool"][0].tolist(), [0, 1, 2])
+
+            class Odd:                                   # anything the safe loader refuses: loaded the old way
+                pass
+            globals()["Odd"] = Odd
+            Odd.__module__, Odd.__qualname__ = __name__, "Odd"
+            torch.save({"odd": Odd()}, file)
+            self.assertIsInstance(load(file)["odd"], Odd)

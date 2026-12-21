@@ -294,3 +294,21 @@ class Fast:
             total += logp[rows, pick]
             picks.append(pick)
         return picks[0], picks[1], total, value
+
+
+def load(file, **options):
+    """torch.load for our own saves, without the memory it keeps (2026-12-21): the full unpickler (weights_only=False) kept
+    about the file's size each time in this torch (2.7, Windows), so the progress view and the bot you play, which load every
+    new save, grew by gigabytes. The safe one keeps nothing; numpy arrays (in the saves' scale and pool) are allowed in it.
+    Anything else it refuses is loaded the old way."""
+    import numpy as np
+    import pickle
+    allowed = [np._core.multiarray._reconstruct, np.ndarray, np.dtype, np._core.multiarray.scalar,
+               *[kind for kind in vars(np.dtypes).values() if isinstance(kind, type)]]
+    with torch.serialization.safe_globals(allowed):
+        try:
+            return torch.load(file, weights_only=True, **options)
+        except pickle.UnpicklingError:
+            if hasattr(file, "seek"):
+                file.seek(0)
+            return torch.load(file, weights_only=False, **options)

@@ -218,8 +218,8 @@ class Room:
         stamp = file, file.stat().st_mtime
         if stamp != self.stamp:
             import torch
-            from .model import Fast
-            new = view.Lens(Fast(torch.load(file, weights_only=False, map_location="cpu")["policy"]))
+            from .model import Fast, load
+            new = view.Lens(Fast(load(file, map_location="cpu")["policy"]))
             if self.lens is not None:
                 new.top = self.lens.top
                 if time.time() - self.ordered < ORDER:
@@ -288,11 +288,10 @@ class Room:
         if not done.exists():
             want.unlink(missing_ok=True)
             return {"problem": "No fight of this character came in time. Try again."}
-        import torch
-        from .model import Fast
+        from .model import Fast, load
         for _ in range(20):
             try:
-                net = Fast(torch.load(self.runs / run / "pulse.pt", weights_only=False, map_location="cpu")["policy"])
+                net = Fast(load(self.runs / run / "pulse.pt", map_location="cpu")["policy"])
                 return replay(io.BytesIO(done.read_bytes()), seat, view.Lens(net))
             except OSError:                     # just being replaced
                 time.sleep(0.1)

@@ -222,7 +222,8 @@ class Viewer:
     def lens(self, side, path, stamp):
         if self.used.get(side) != (path, stamp):
             import torch
-            self.lenses[side] = Lens(Fast(torch.load(path, weights_only=False)["policy"]))
+            from .model import load
+            self.lenses[side] = Lens(Fast(load(path)["policy"]))
             self.used[side] = (path, stamp)
         return self.lenses[side]
 

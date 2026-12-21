@@ -153,7 +153,8 @@ class Bots:
         import torch
         from . import fight
         try:
-            saved = torch.load(file, weights_only=False, map_location="cpu", mmap=True)
+            from .model import load
+            saved = load(file, map_location="cpu", mmap=True)
         except Exception:
             saved = None
         if not isinstance(saved, dict):
