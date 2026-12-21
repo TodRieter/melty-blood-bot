@@ -1,16 +1,24 @@
-"""Scoring trials (2026-12-20): several ways of scoring, side by side.
+"""Scoring trials (2026-12-20): several ways of scoring, side by side, and evolving them.
 
 Every variant goes on from the same bot, on the same matchups (a copy of each for each variant), for the same number of
 decisions, at the same time. Then every variant and the bot they started from play the same matches against the same
 fixed opponents (tools/match_test.py). They are judged by those wins, never by their own scores.
 
+With more than one generation the scoring evolves (asked for by the user): after each judging the better half are kept and go
+on training, and each of the others is replaced by a child of a kept one, with one or two weights changed, going on from its
+parent's network. <trial>/family.json holds the family tree; Melty Bot's Train page draws it.
+
 Queued like a training (bot/runner.py, a row with "kind": "trial"); Melty Bot's Train page adds them.
 """
 import json
+import math
+import shutil
 import pathlib
 import re
 import subprocess
 import time
+
+import numpy as np
 
 from . import scoring
 from .trainer import GPU_PYTHON, HIDDEN, PYTHON, ROOT, Job, Stopped, same
@@ -40,6 +48,10 @@ def groups(copies, pairs, count):
     return out
 
 
+GENES = ("meter_value", "healing", "reads", "reads_fade", "pressure", "meter", "moon")     # what evolution may change
+LETTERS = "abcdefghijklmnop"
+
+
 def weights(key, card=None):
     """The Scoring card's weights with the variant's own on top (as runs/scoring.json)."""
     mine = {row["name"]: {"value": row["value"], "on": row["on"]} for row in scoring.table(card)}
@@ -57,66 +69,165 @@ def read_results(lines):
     return out
 
 
+def mutate(full, rng):
+    """A child's weights: one or two GENES changed by up to about a third, switched on, or now and then off.
+    Returns (weights, what changed in words)."""
+    child = {name: dict(row) for name, row in full.items()}
+    words = []
+    for name in rng.choice(GENES, size=int(rng.integers(1, 3)), replace=False):
+        name = str(name)
+        _, _, label, _, _, default, most, _ = scoring.WEIGHTS[scoring.NAMES.index(name)]
+        row = child.setdefault(name, {"value": default, "on": True})
+        old = row["value"] if row["on"] else 0.0
+        if not old:
+            new = round(default or most * 0.15, 3)                 # switched on
+        elif rng.random() < 0.1:
+            new = 0.0                                              # switched off
+        else:
+            new = round(min(most, old * math.exp(rng.normal(0, 0.3))), 3)
+        child[name] = {"value": new or row["value"], "on": bool(new)}
+        words.append(f"{label.lower()} {old:g} to {new:g}")
+    return child, ", ".join(words)
+
+
+def mean(rows):
+    return sum(row[0] for row in rows.values()) / len(rows) if rows else 0.0
+
+
+def breed(family, rng):
+    """The next generation: the better half of the last one kept, the rest children of the kept ones."""
+    gen = max(m["gen"] for m in family["members"])
+    last = [m for m in family["members"] if m["gen"] == gen]
+    kept = sorted(last, key=lambda m: -m["mean"])[:max(1, len(last) // 2)]
+    for member in last:
+        member["kept"] = member in kept
+    new = [{"id": f"{gen + 1}{LETTERS[at]}", "gen": gen + 1, "parent": m["id"], "change": "kept, trains on", "weights": m["weights"],
+            "from": m["folder"]} for at, m in enumerate(kept)]
+    while len(new) < len(last):
+        parent = kept[(len(new) - len(kept)) % len(kept)]
+        child, words = mutate(parent["weights"], rng)
+        new.append({"id": f"{gen + 1}{LETTERS[len(new)]}", "gen": gen + 1, "parent": parent["id"], "change": words,
+                    "weights": child, "from": parent["folder"]})
+    family["members"] += new
+    return new
+
+
+def best(family):
+    judged = [m for m in family["members"] if "mean" in m]
+    return max(judged, key=lambda m: m["mean"]) if judged else None
+
+
+def family_of(folder):
+    """A trial's family tree: its family.json, or one made from a plain trial's results.json (generation 1)."""
+    if (folder / "family.json").exists():
+        return json.loads((folder / "family.json").read_text())
+    if not (folder / "results.json").exists():
+        return None
+    results, members = json.loads((folder / "results.json").read_text()), []
+    for key in [k for k in results["variants"] if k != "start"]:
+        part = folder.with_name(f"{folder.name}-{key}")
+        rows = results["won"].get(key, {})
+        members.append({"id": f"1{LETTERS[len(members)]}", "gen": 1, "parent": None, "change": results["variants"][key],
+                        "variant": key, "weights": json.loads((part / "scoring.json").read_text()) if (part / "scoring.json").exists() else {},
+                        "from": f"{folder.name}-start", "folder": part.name, "won": rows, "mean": mean(rows), "state": "judged"})
+    return {"trial": folder.name, "pairs": results["pairs"], "decisions": results["decisions"], "members": members,
+            "start": results["won"].get("start", {}), "generations": 1}
+
+
 class Trial(Job):
-    def __init__(self, pairs, variants=("today", "meter_value"), decisions=3_000_000, matches=100, **job):
+    def __init__(self, pairs, variants=("today", "meter_value"), decisions=3_000_000, matches=100, generations=1, population=None,
+                 **job):
         job.update(minutes=7 * 24 * 60, give=False, throws=False)
         super().__init__(pairs, **job)
         self.variants, self.decisions, self.matches = [key for key in variants if key in VARIANTS], int(decisions), int(matches)
-        self.wanted = [tuple(p) for p in pairs]
-        self.pairs = self.wanted * len(self.variants)          # a copy of every matchup for every variant
-        self.programs = []
+        self.generations, self.wanted = int(generations), [tuple(p) for p in pairs]
+        family = family_of(self.folder)
+        if family:
+            self.size = len([m for m in family["members"] if m["gen"] == max(x["gen"] for x in family["members"])])
+        else:
+            self.size = max(int(population or 0), len(self.variants))
+        self.pairs = self.wanted * self.size             # a copy of every matchup for every member
+        self.programs, self.current, self.rng = [], [], np.random.default_rng()
 
     def stop(self):
         self.stopping = True
-        for key in self.variants:
-            folder = self.part(key)
+        for member in self.current:
+            folder = self.runs / member["folder"]
             if folder.exists():
                 (folder / "stop").touch()
         if self.program and self.program.poll() is None and "match_test" in " ".join(map(str, self.program.args)):
             self.program.kill()
 
-    def part(self, key):
-        return self.runs / f"{self.folder.name}-{key}"
+    def save(self, family):
+        (self.folder / "family.json").write_text(json.dumps(family, indent=1))
 
-    def train_all(self, teams):
-        words = ["--minutes", self.minutes, "--unjudged", "--notes", "--alone", "--decisions", self.decisions,
-                 "--start", f"runs/{self.folder.name}-start", *(["--memory"] if self.memory else []),
-                 *(["--rivals", *self.rival_files] if self.with_rivals else []), *(["--reads"] if self.reads else []),
-                 *(["--zoning"] if self.shots else []), *(["--danger"] if self.shots and self.memory else []),
-                 *(["--device", "cuda"] if self.gpu else [])]
-        for key, pids in zip(self.variants, teams):
-            folder = self.part(key)
+    def first(self):
+        """Generation 1: the chosen ways of scoring, and children of them to fill the population."""
+        members = [{"id": f"1{LETTERS[at]}", "gen": 1, "parent": None, "change": VARIANTS[key][0], "variant": key,
+                    "weights": weights(key), "from": f"{self.folder.name}-start"} for at, key in enumerate(self.variants)]
+        while len(members) < self.size:
+            parent = members[len(members) % len(self.variants)]
+            child, words = mutate(parent["weights"], self.rng)
+            members.append({"id": f"1{LETTERS[len(members)]}", "gen": 1, "parent": parent["id"], "change": words,
+                            "weights": child, "from": f"{self.folder.name}-start"})
+        return {"trial": self.folder.name, "start_from": self.start_from, "pairs": self.wanted, "decisions": self.decisions,
+                "matches": self.matches, "generations": self.generations, "members": members, "start": {}}
+
+    def train_all(self, members, teams, family):
+        words = ["--minutes", self.minutes, "--unjudged", "--notes", "--alone", "--decisions", self.decisions, "--meter",
+                 *(["--memory"] if self.memory else []), *(["--rivals", *self.rival_files] if self.with_rivals else []),
+                 *(["--reads"] if self.reads else []), *(["--zoning"] if self.shots else []),
+                 *(["--danger"] if self.shots and self.memory else []), *(["--device", "cuda"] if self.gpu else [])]
+        self.programs = []
+        for member, pids in zip(members, teams):
+            member["folder"] = f"{self.folder.name}-{member['id']}"
+            folder = self.runs / member["folder"]
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "title.txt").write_text(f"Trial {self.folder.name}: {VARIANTS[key][0]}", encoding="utf-8")
-            (folder / "scoring.json").write_text(json.dumps(weights(key), indent=1))
+            (folder / "title.txt").write_text(f"Trial {self.folder.name}, generation {member['gen']}, {member['id']}: "
+                                              f"{member['change']}", encoding="utf-8")
+            (folder / "scoring.json").write_text(json.dumps(member["weights"], indent=1))
+            member["state"] = "training"
             out = open(folder / "train.out", "w", encoding="utf-8")
             command = [GPU_PYTHON if self.gpu else PYTHON, "-u", "-m", "bot.train", f"runs/{folder.name}", "--games", len(pids),
-                       "--pids", ",".join(map(str, pids)), *words, "--scoring", folder / "scoring.json", *VARIANTS[key][2]]
+                       "--pids", ",".join(map(str, pids)), "--start", f"runs/{member['from']}", *words,
+                       "--scoring", folder / "scoring.json"]
             self.programs.append(subprocess.Popen(list(map(str, command)), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
                                                   stdin=subprocess.DEVNULL, creationflags=HIDDEN))
-        self.say(f"Training {len(self.variants)} ways of scoring side by side, {self.decisions / 1e6:g} million decisions each.")
+        self.save(family)
+        self.say(f"Generation {members[0]['gen']}: training {len(members)} ways of scoring side by side, "
+                 f"{self.decisions / 1e6:g} million decisions each.")
         shown = time.time()
         while any(program.poll() is None for program in self.programs):
             time.sleep(10)
             if time.time() - shown > 600:
                 shown = time.time()
-                self.say("  " + ", ".join(f"{key} {self.done(key) / 1e6:.2f}M" for key in self.variants))
+                self.say("  " + ", ".join(f"{m['id']} {self.done(m) / 1e6:.2f}M" for m in members))
         if self.stopping:
             raise Stopped
-        failed = [key for key, program in zip(self.variants, self.programs) if program.returncode]
+        failed = [m["id"] for m, program in zip(members, self.programs) if program.returncode]
         if failed:
-            raise RuntimeError(f"the training of {', '.join(failed)} failed: see runs/{self.part(failed[0]).name}/train.out")
+            raise RuntimeError(f"the training of {', '.join(failed)} failed: see runs/{self.folder.name}-{failed[0]}/train.out")
+        for member in members:
+            member["state"] = "trained"
+        self.save(family)
 
-    def done(self, key):
-        lines = [line for line in (self.part(key) / "train.out").read_text(encoding="utf-8", errors="replace").splitlines()
-                 if line.startswith("updates")] if (self.part(key) / "train.out").exists() else []
+    def done(self, member):
+        out = self.runs / member["folder"] / "train.out"
+        lines = [line for line in out.read_text(encoding="utf-8", errors="replace").splitlines()
+                 if line.startswith("updates")] if out.exists() else []
         found = re.search(r"decisions (\d+)", lines[-1]) if lines else None
         return int(found[1]) if found else 0
 
-    def judge(self, pids):
-        networks = [self.part(key) / "latest.pt" for key in self.variants] + [self.runs / f"{self.folder.name}-start" / "latest.pt"]
+    def judge(self, members, pids, family):
+        networks = [self.runs / m["folder"] / "latest.pt" for m in members]
+        if not family["start"]:
+            networks.append(self.runs / f"{self.folder.name}-start" / "latest.pt")      # the yardstick, once
         opponents = [self.runs / name / "latest.pt" for name in OPPONENTS if (self.runs / name / "latest.pt").exists()]
-        self.say(f"Judging: each plays {self.matches} matches against {', '.join(o.parent.name for o in opponents)}.")
+        self.say(f"Judging generation {members[0]['gen']}: each plays {self.matches} matches against "
+                 f"{', '.join(o.parent.name for o in opponents)}.")
+        for member in members:
+            member["state"] = "judging"
+        self.save(family)
         lines = []
         for against in opponents:
             lines += list(self.lines("tools/match_test.py", *networks, "--against", against, "--matches", self.matches,
@@ -124,14 +235,17 @@ class Trial(Job):
             if self.stopping:
                 raise Stopped
         found = read_results(lines)
-        names = {self.part(key).name: key for key in self.variants} | {f"{self.folder.name}-start": "start"}
-        results = {"variants": {key: VARIANTS[key][0] for key in self.variants} | {"start": "The bot they started from"},
-                   "decisions": self.decisions, "pairs": self.wanted, "ended": time.time(),
-                   "won": {names[name]: rows for name, rows in found.items() if name in names}}
-        (self.folder / "results.json").write_text(json.dumps(results, indent=1))
-        for key, rows in results["won"].items():
-            self.say(f"  {key}: " + ", ".join(f"vs {o} {w:.0%} (+-{p:.0%})" for o, (w, p, _) in rows.items()))
-        return results
+        for member in members:
+            member.update(won=found.get(member["folder"], {}), state="judged")
+            member["mean"] = mean(member["won"])
+            self.say(f"  {member['id']} ({member['change']}): {member['mean']:.0%} on average, "
+                     + ", ".join(f"vs {o} {w:.0%} (+-{p:.0%})" for o, (w, p, _) in member["won"].items()))
+        if not family["start"]:
+            family["start"] = found.get(f"{self.folder.name}-start", {})
+        top = best(family)
+        family["best"] = top["id"]
+        self.save(family)
+        self.say(f"Best so far: {top['id']}, {top['mean']:.0%} on average.")
 
     def run(self):
         from .trainer import others
@@ -142,20 +256,39 @@ class Trial(Job):
             if not self.start_from:
                 raise RuntimeError("a trial needs a bot to start from")
             have = self.open_copies()
-            teams = groups(have, self.wanted, len(self.variants))
+            teams = groups(have, self.wanted, self.size)
             if not teams[0]:
-                raise RuntimeError("no matchup could be opened for every variant")
-            self.folder.mkdir(parents=True)
+                raise RuntimeError("no matchup could be opened for every member")
+            family = family_of(self.folder)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self.keep_muted()
+            shutil.rmtree(self.folder.with_name(self.folder.name + "-start"), ignore_errors=True)     # made again, the same
+            self.prepare()
+            if family is None:
+                family = self.first()
+            family.update(generations=self.generations, start_from=self.start_from, decisions=self.decisions,
+                          matches=self.matches, pairs=self.wanted)
             (self.folder / "trial.json").write_text(json.dumps({"variants": self.variants, "pairs": self.wanted,
                                                                 "decisions": self.decisions, "teams": teams}, indent=1))
-            self.keep_muted()
-            self.prepare()
-            self.train_all(teams)
-            self.judge([pid for team in teams for pid in team])
-            self.say("Trial done. Melty Bot's Train page shows the results.")
+            pids = [pid for team in teams for pid in team]
+            while True:
+                gen = max(m["gen"] for m in family["members"])
+                members = [m for m in family["members"] if m["gen"] == gen]
+                self.current = members
+                if any(m.get("state") != "judged" for m in members):
+                    if any(m.get("state") not in ("trained", "judging") for m in members):
+                        self.train_all(members, teams, family)
+                    self.judge(members, pids, family)
+                if gen >= self.generations or self.stopping:
+                    break
+                breed(family, self.rng)
+                self.save(family)
+            top = best(family)
+            self.say(f"Trial done after {gen} generation{'s' * (gen > 1)}. Best: {top['id']} ({top['change']}), "
+                     f"{top['mean']:.0%} on average. Melty Bot's Train page shows the family tree.")
             return True
         except Stopped:
-            self.say("Trial stopped. What each variant learned is in its folder.")
+            self.say("Trial stopped. What each member learned is in its folder; the family tree is saved.")
         except (Exception, SystemExit) as problem:
             self.say(f"The trial stopped because of a problem:\n{problem}")
         finally:

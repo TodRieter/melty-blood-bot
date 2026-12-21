@@ -213,11 +213,12 @@ class Job:
     def train(self):
         began, shown = time.time(), 0
         words = ["-m", "bot.train", f"runs/{self.folder.name}", "--games", len(self.pairs), "--minutes", self.minutes, "--unjudged",
-                 "--notes", *(["--start", f"runs/{self.folder.name}-start"] if self.source else []),
+                 "--notes", "--meter", *(["--start", f"runs/{self.folder.name}-start"] if self.source else []),
                  *(["--practice"] if self.throws and not self.memory else []), *(["--memory"] if self.memory else []),
                  *(["--rivals", *self.rival_files] if self.with_rivals else []),
                  *(["--reads"] if self.reads else []), *(["--zoning"] if self.shots else []),
                  *(["--danger"] if self.shots and self.memory else []), *(["--device", "cuda"] if self.gpu else [])]
+        # --meter (2026-12-20): the meter, Forced Release and moon charge rules; their weights (or off) are the Scoring card's
         self.say("Training until you press Stop and save (a week at most). " if self.minutes >= 7 * 24 * 60 else
                  f"Training for {self.minutes:g} minutes, until about {time.strftime('%H:%M', time.localtime(began + self.minutes * 60))}. "
                  "You can play meanwhile.")

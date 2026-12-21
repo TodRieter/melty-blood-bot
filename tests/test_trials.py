@@ -1,5 +1,5 @@
 """Scoring trials: the same matchups for every variant, their weights, reading the judge's results, and the meter value."""
-import json, pathlib, tempfile, unittest
+import json, pathlib, tempfile, unittest, unittest.mock
 import numpy as np
 from bot import fight, scoring, train, trials
 
@@ -78,3 +78,87 @@ class FadeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvolveTests(unittest.TestCase):
+    def test_a_child_changes_one_or_two_weights_within_their_limits(self):
+        rng = np.random.default_rng(1)
+        parent = trials.weights("meter_value", card=pathlib.Path("no-such-file.json"))
+        for _ in range(50):
+            child, words = trials.mutate(parent, rng)
+            changed = [name for name in child if child[name] != parent[name]]
+            self.assertTrue(words)
+            self.assertLessEqual(len(changed), 2)
+            self.assertTrue(set(changed) <= set(trials.GENES))
+            for name in changed:
+                most = scoring.WEIGHTS[scoring.NAMES.index(name)][6]
+                self.assertTrue(0 <= child[name]["value"] <= most)
+
+    def test_the_better_half_is_kept_and_the_rest_are_their_children(self):
+        family = {"members": [{"id": f"1{l}", "gen": 1, "mean": m, "weights": trials.weights("today", card=pathlib.Path("x")),
+                               "folder": f"t-1{l}", "change": "x"} for l, m in zip("abcd", (0.4, 0.7, 0.5, 0.6))]}
+        new = trials.breed(family, np.random.default_rng(2))
+        self.assertEqual([m["id"] for m in new], ["2a", "2b", "2c", "2d"])
+        self.assertEqual([m["parent"] for m in new], ["1b", "1d", "1b", "1d"])
+        self.assertEqual([m["from"] for m in new], ["t-1b", "t-1d", "t-1b", "t-1d"])       # children go on from the parent's network
+        self.assertEqual([m["kept"] for m in family["members"][:4]], [False, True, False, True])
+        self.assertEqual(trials.best(family)["id"], "1b")
+
+    def test_a_plain_trials_results_become_generation_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            trial = pathlib.Path(folder) / "trial-1"
+            trial.mkdir()
+            (pathlib.Path(folder) / "trial-1-today").mkdir()
+            (pathlib.Path(folder) / "trial-1-today" / "scoring.json").write_text('{"meter": {"value": 0.25, "on": true}}')
+            (trial / "results.json").write_text(json.dumps({"variants": {"today": "T", "meter_value": "M", "start": "S"},
+                                                            "decisions": 3000000, "pairs": [["saber", "aoko"]],
+                                                            "won": {"today": {"zoner": [0.6, 0.1, 100]}, "start": {"zoner": [0.5, 0.1, 100]}}}))
+            family = trials.family_of(trial)
+            self.assertEqual([(m["id"], m["folder"], m["mean"]) for m in family["members"]],
+                             [("1a", "trial-1-today", 0.6), ("1b", "trial-1-meter_value", 0.0)])
+            self.assertEqual(family["members"][0]["weights"]["meter"]["value"], 0.25)
+            self.assertEqual(family["start"], {"zoner": [0.5, 0.1, 100]})
+
+
+class LoopTests(unittest.TestCase):
+    def make(self, runs, **extra):
+        trial = trials.Trial([("saber", "aoko")], runs=runs, folder="trial-9", start="habits2", say=lambda *a: None, **extra)
+        trial.open_copies = lambda: [(1, "saber", "aoko"), (2, "saber", "aoko"), (3, "saber", "aoko"), (4, "saber", "aoko")]
+        trial.keep_muted = trial.prepare = lambda: None
+        trial.rival_files, trained = [], []
+
+        def train_all(members, teams, family):
+            for m in members:
+                m["folder"], m["state"] = f"trial-9-{m['id']}", "trained"
+            trained.append([m["id"] for m in members])
+
+        def judge(members, pids, family):
+            for m in members:
+                m.update(won={"zoner": [0.5 + 0.01 * len(m["change"]) % 0.4, 0.1, 100]}, state="judged")
+                m["mean"] = trials.mean(m["won"])
+            family["start"] = family["start"] or {"zoner": [0.5, 0.1, 100]}
+        trial.train_all, trial.judge = train_all, judge
+        return trial, trained
+
+    def test_generations_follow_each_other_and_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch("bot.trainer.others", lambda: []):
+            trial, trained = self.make(pathlib.Path(folder), variants=["today", "meter_value"], generations=3, population=4)
+            self.assertTrue(trial.run())
+            self.assertEqual(trained, [["1a", "1b", "1c", "1d"], ["2a", "2b", "2c", "2d"], ["3a", "3b", "3c", "3d"]])
+            family = json.loads((pathlib.Path(folder) / "trial-9" / "family.json").read_text())
+            self.assertEqual(len(family["members"]), 12)
+            self.assertEqual(sum(m.get("kept") is True for m in family["members"] if m["gen"] == 1), 2)
+
+    def test_a_plain_trial_goes_on_evolving(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch("bot.trainer.others", lambda: []):
+            runs = pathlib.Path(folder)
+            (runs / "trial-9").mkdir()
+            (runs / "trial-9" / "results.json").write_text(json.dumps({
+                "variants": {"today": "T", "meter_value": "M", "start": "S"}, "decisions": 3000000, "pairs": [["saber", "aoko"]],
+                "won": {"today": {"zoner": [0.6, 0.1, 100]}, "meter_value": {"zoner": [0.7, 0.1, 100]}, "start": {"zoner": [0.5, 0.1, 100]}}}))
+            trial, trained = self.make(runs, generations=3)
+            self.assertEqual(trial.size, 2)
+            self.assertTrue(trial.run())
+            self.assertEqual(trained, [["2a", "2b"], ["3a", "3b"]])            # generation 1 is not trained again
+            family = json.loads((runs / "trial-9" / "family.json").read_text())
+            self.assertEqual(family["members"][2]["parent"], "1b")              # meter value won generation 1

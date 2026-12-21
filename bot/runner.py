@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNS = ROOT / "runs"
 QUEUE, LOG, STOP, LOCK = (RUNS / name for name in ("queue.json", "queue.log", "queue.stop", "runner.pid"))
 FIELDS = ("pairs", "minutes", "throws", "start", "memory", "rivals", "title", "give", "gpu", "reads", "shots")
-TRIAL_FIELDS = FIELDS + ("variants", "decisions", "matches")     # a scoring trial (bot/trials.py)
+TRIAL_FIELDS = FIELDS + ("variants", "decisions", "matches", "generations", "population")     # a scoring trial (bot/trials.py)
 
 
 def jobs(file=None):

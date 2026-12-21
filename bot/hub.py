@@ -70,13 +70,27 @@ def scored_by(folder):
 
 
 def trial_results():
-    """The newest finished scoring trials (bot/trials.py), newest first."""
+    """The newest scoring trials' family trees (bot/trials.py), newest first, with how far each member being trained is."""
+    from . import trials
     out = []
-    for file in sorted(RUNS.glob("trial-*/results.json"), key=lambda f: f.stat().st_mtime, reverse=True)[:3]:
+    folders = sorted({f.parent for f in RUNS.glob("trial-*/family.json")} | {f.parent for f in RUNS.glob("trial-*/results.json")},
+                     key=lambda f: max(x.stat().st_mtime for x in f.glob("*.json")), reverse=True)[:3]
+    for folder in folders:
         try:
-            out.append({"folder": file.parent.name, **json.loads(file.read_text())})
+            family = trials.family_of(folder)
         except (OSError, ValueError):
-            pass
+            continue
+        for member in family["members"]:
+            part = RUNS / member.get("folder", "-")
+            if member.get("folder") and part.exists():
+                member["scoring"] = scored_by(part)
+            if member.get("state") == "training" and (part / "train.out").exists():
+                found = re.findall(rb"^updates .*?decisions (\d+)", open(part / "train.out", "rb").read()[-20000:], re.M)
+                member["decisions"] = int(found[-1]) if found else 0
+            member.pop("weights", None)
+        top = trials.best(family)
+        family.update(folder=folder.name, best=top["id"] if top else None)
+        out.append(family)
     return out
 
 
@@ -431,33 +445,55 @@ class Hub:
         self.listing = self.bots.all({row["folder"] for row in self.training})
         return "Note saved."
 
-    def do_trial_add(self, pairs, start, variants, decisions=3, matches=100, gpu=True, reads=True, shots=True):
+    def do_trial_add(self, pairs, start, variants, decisions=3, matches=100, gpu=True, reads=True, shots=True, generations=1,
+                     population=None, folder=None):
         """A scoring trial (bot/trials.py) at the end of the queue."""
         from . import trials
         variants = [key for key in variants if key in trials.VARIANTS]
         pairs = [[one, two] for one, two in pairs if one in trainer.NAMES and two in trainer.NAMES]
-        if len(variants) < 2:
-            raise ValueError("Pick at least two ways of scoring to compare.")
+        generations, population = int(generations), max(int(population or 0), len(variants))
+        if not variants or population < 2:
+            raise ValueError("Pick a way of scoring to start from, and a population of at least two.")
+        if not 1 <= generations <= 50:
+            raise ValueError("1 to 50 generations.")
         if not pairs or not start:
             raise ValueError("Pick the matchups and the bot to start from in the form above.")
-        if len(pairs) * len(variants) > trainer.MOST:
-            raise ValueError(f"Every way of scoring needs its own copy of each matchup: at most {trainer.MOST // len(variants)} "
-                             f"matchups for {len(variants)} ways.")
+        if len(pairs) * population > trainer.MOST:
+            raise ValueError(f"Every member needs its own copy of each matchup: at most {trainer.MOST // population} "
+                             f"matchups for a population of {population}.")
         play.choose(folder=self.folder(start))
         decisions, matches = float(decisions), int(matches)
         if not 0.5 <= decisions <= 20 or not 20 <= matches <= 400:
             raise ValueError("0.5 to 20 million decisions, 20 to 400 matches.")
-        rows, folder = runner.jobs(), time.strftime("trial-%m%d-%H%M%S")
-        name = "Scoring trial: " + " vs ".join(variants) + f", from {trainer.title(self.folder(start))}"
+        rows, folder = runner.jobs(), folder or time.strftime("trial-%m%d-%H%M%S")
+        name = ("Scoring trial: " if generations == 1 else f"Scoring evolution, {generations} generations: ") + \
+            " vs ".join(variants) + f", from {trainer.title(self.folder(start))}"
         rows.append({"id": folder, "folder": folder, "kind": "trial", "title": name, "pairs": pairs, "minutes": UNTIL_STOPPED,
                      "start": start, "memory": True, "rivals": True, "throws": False, "give": False, "gpu": bool(gpu),
                      "reads": bool(reads), "shots": bool(shots), "variants": variants, "decisions": int(decisions * 1e6),
-                     "matches": matches, "state": "waiting", "added": time.time(), "note": ""})
+                     "matches": matches, "generations": generations, "population": population, "state": "waiting",
+                     "added": time.time(), "note": ""})
         runner.save(rows)
         if not runner.running():
             subprocess.Popen([trainer.PYTHON, "-m", "bot.runner"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              stdin=subprocess.DEVNULL, creationflags=trainer.HIDDEN | 0x00000200)
         return f"Added: {name}. It starts when no other training runs."
+
+    def do_trial_evolve(self, folder, generations=6):
+        """A finished trial goes on evolving from where it is (its family tree), with the same matchups and settings."""
+        from . import trials
+        family = trials.family_of(RUNS / folder)
+        row = next((r for r in runner.jobs() if r.get("folder") == folder and r.get("kind") == "trial"), None)
+        if family is None or row is None:
+            raise ValueError("That trial has not finished a generation yet.")
+        if runner.running() and any(r.get("folder") == folder and r.get("state") in ("running", "waiting") for r in runner.jobs()):
+            raise ValueError("That trial is still running or waiting.")
+        rows = [r for r in runner.jobs() if r.get("folder") != folder]
+        runner.save(rows)
+        size = len([m for m in family["members"] if m["gen"] == max(x["gen"] for x in family["members"])])
+        return self.do_trial_add([list(p) for p in family["pairs"]], row["start"], row.get("variants", []),
+                                 family["decisions"] / 1e6, row.get("matches", 100), row.get("gpu", True), row.get("reads", True),
+                                 row.get("shots", True), max(int(generations), max(m["gen"] for m in family["members"]) + 1), size, folder)
 
     def do_queue_add(self, pairs, minutes, start="", memory=False, rivals=True, throws=False, title="", give=True, gpu=False,
                      reads=False, shots=False, until=False):
