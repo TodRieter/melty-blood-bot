@@ -450,7 +450,7 @@ class Hub:
                      population=None, folder=None):
         """A scoring trial (bot/trials.py) at the end of the queue."""
         from . import trials
-        variants = [key for key in variants if key in trials.VARIANTS]
+        variants = [key for key in variants if trials.known(key)]
         pairs = [[one, two] for one, two in pairs if one in trainer.NAMES and two in trainer.NAMES]
         generations, population = int(generations), max(int(population or 0), len(variants))
         if not variants or population < 2:

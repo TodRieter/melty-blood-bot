@@ -183,3 +183,19 @@ class LoadTests(unittest.TestCase):
             Odd.__module__, Odd.__qualname__ = __name__, "Odd"
             torch.save({"odd": Odd()}, file)
             self.assertIsInstance(load(file)["odd"], Odd)
+
+
+class FromMemberTests(unittest.TestCase):
+    def test_a_trial_can_start_from_earlier_members_weights_alone_or_together(self):
+        card = pathlib.Path("no-such-file.json")
+        with tempfile.TemporaryDirectory() as folder:
+            runs = pathlib.Path(folder)
+            for name, change in (("t-2b", {"healing": {"value": 0.3, "on": True}}), ("t-4b", {"meter": {"value": 0.346, "on": True}})):
+                (runs / name).mkdir()
+                (runs / name / "scoring.json").write_text(json.dumps({**trials.weights("today", card=card), **change}))
+            self.assertTrue(trials.known("from:t-2b+t-4b", runs))
+            self.assertFalse(trials.known("from:t-9z", runs))
+            self.assertFalse(trials.known("nonsense", runs))
+            both = trials.weights("from:t-2b+t-4b", card=card, runs=runs)
+            self.assertEqual((both["healing"]["value"], both["meter"]["value"], both["reads"]["value"]), (0.3, 0.346, 0.5))
+            self.assertEqual(trials.title("from:t-4b", runs, card), "Like t-4b: meter and forced release 0.346")

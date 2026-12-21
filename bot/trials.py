@@ -52,10 +52,41 @@ GENES = ("meter_value", "healing", "reads", "reads_fade", "pressure", "meter", "
 LETTERS = "abcdefghijklmnop"
 
 
-def weights(key, card=None):
+RUNS = ROOT / "runs"
+
+
+def known(key, runs=None):
+    """A way of scoring a trial can start from: one of VARIANTS, or "from:<folder>[+<folder>...]", the weights earlier
+    trial members trained with (2026-12-21, asked for: rerun two children of an evolution), several of them together."""
+    if key in VARIANTS:
+        return True
+    return key.startswith("from:") and all((((runs or RUNS) / name) / "scoring.json").exists() for name in key[5:].split("+"))
+
+
+def changes(folder, card=None):
+    """What a member's weights changed from the Scoring card's: {name: {"value", "on"}}."""
+    mine = {row["name"]: {"value": row["value"], "on": row["on"]} for row in scoring.table(card)}
+    used = json.loads((folder / "scoring.json").read_text())
+    return {name: row for name, row in used.items() if mine.get(name) != row}
+
+
+def title(key, runs=None, card=None):
+    if key in VARIANTS:
+        return VARIANTS[key][0]
+    names = {name: scoring.WEIGHTS[scoring.NAMES.index(name)][2].lower() for name in scoring.NAMES}
+    parts = [", ".join(f"{names[n]} {r['value'] if r['on'] else 0:g}" for n, r in changes((runs or RUNS) / folder, card).items())
+             or "the Scoring card" for folder in key[5:].split("+")]
+    return "Like " + " + ".join(key[5:].split("+")) + ": " + "; ".join(parts)
+
+
+def weights(key, card=None, runs=None):
     """The Scoring card's weights with the variant's own on top (as runs/scoring.json)."""
     mine = {row["name"]: {"value": row["value"], "on": row["on"]} for row in scoring.table(card)}
-    return {**mine, **VARIANTS[key][1]}
+    if key in VARIANTS:
+        return {**mine, **VARIANTS[key][1]}
+    for folder in key[5:].split("+"):
+        mine.update(changes((runs or RUNS) / folder, card))
+    return mine
 
 
 def read_results(lines):
@@ -139,7 +170,7 @@ class Trial(Job):
                  **job):
         job.update(minutes=7 * 24 * 60, give=False, throws=False)
         super().__init__(pairs, **job)
-        self.variants, self.decisions, self.matches = [key for key in variants if key in VARIANTS], int(decisions), int(matches)
+        self.variants, self.decisions, self.matches = [key for key in variants if known(key, self.runs)], int(decisions), int(matches)
         self.generations, self.wanted = int(generations), [tuple(p) for p in pairs]
         family = family_of(self.folder)
         if family:
@@ -163,8 +194,8 @@ class Trial(Job):
 
     def first(self):
         """Generation 1: the chosen ways of scoring, and children of them to fill the population."""
-        members = [{"id": f"1{LETTERS[at]}", "gen": 1, "parent": None, "change": VARIANTS[key][0], "variant": key,
-                    "weights": weights(key), "from": f"{self.folder.name}-start"} for at, key in enumerate(self.variants)]
+        members = [{"id": f"1{LETTERS[at]}", "gen": 1, "parent": None, "change": title(key, self.runs), "variant": key,
+                    "weights": weights(key, runs=self.runs), "from": f"{self.folder.name}-start"} for at, key in enumerate(self.variants)]
         while len(members) < self.size:
             parent = members[len(members) % len(self.variants)]
             child, words = mutate(parent["weights"], self.rng)
